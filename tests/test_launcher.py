@@ -466,3 +466,59 @@ def test_empty_folder_returns_a_listing_not_a_404(tmp_path):
         assert 100 < size < 1000          # a listing, not a real page
     finally:
         launcher._stop(proc)
+
+
+# --------------------------------------------------------------------------- #
+# page: the built-in index.html, written without pasting anything
+# --------------------------------------------------------------------------- #
+def test_write_page_creates_a_real_page(tmp_path, capsys):
+    code = launcher.write_page(str(tmp_path))
+    out = capsys.readouterr().out
+    target = tmp_path / "index.html"
+    assert code == 0 and target.is_file()
+    text = target.read_text(encoding="utf-8")
+    assert text.startswith("<!DOCTYPE html>")
+    assert "{{FOLDER}}" not in text                 # placeholder was filled in
+    assert str(tmp_path) in text
+    assert str(target) in out
+    assert "python -m folderhost share" in out
+
+
+def test_write_page_creates_the_folder(tmp_path):
+    target = tmp_path / "box" / "site"
+    assert launcher.write_page(str(target)) == 0
+    assert (target / "index.html").is_file()
+
+
+def test_write_page_refuses_to_clobber(tmp_path, capsys):
+    (tmp_path / "index.html").write_text("mine", encoding="utf-8")
+    assert launcher.write_page(str(tmp_path)) == 1
+    assert "already exists" in capsys.readouterr().out
+    assert (tmp_path / "index.html").read_text() == "mine"
+
+
+def test_write_page_force_replaces(tmp_path):
+    (tmp_path / "index.html").write_text("mine", encoding="utf-8")
+    assert launcher.write_page(str(tmp_path), force=True) == 0
+    assert (tmp_path / "index.html").read_text().startswith("<!DOCTYPE html>")
+
+
+def test_written_page_is_served_with_a_real_size(tmp_path):
+    """The end the user cares about: no more 256-byte listing."""
+    import urllib.request
+
+    launcher.write_page(str(tmp_path))
+    port = 8931
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "http.server", str(port), "--directory", str(tmp_path)],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    try:
+        assert launcher._wait_port(port, 20)
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=10) as response:
+            body = response.read()
+        assert response.status == 200
+        assert len(body) > 2000, "still a directory listing?"
+        assert b"It works." in body
+    finally:
+        launcher._stop(proc)

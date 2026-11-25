@@ -32,6 +32,8 @@ from pathlib import Path
 from . import envfile
 from .config import VERSION, generate_token
 
+PAGE_ASSET = Path(__file__).resolve().parent / "assets" / "index.html"
+
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 ENV_PATH = PROJECT_DIR / ".env"
 STATE_DIR = PROJECT_DIR / ".folderhost"
@@ -695,6 +697,34 @@ def share(folder: str, port: int = 8000, cloudflared_path: str | None = None,
     return 0
 
 
+def write_page(folder: str, force: bool = False) -> int:
+    """Drop a ready-made index.html into a folder - no pasting, no downloading."""
+    root = Path(folder).expanduser()
+    try:
+        root.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        print(f"  Cannot create {root}: {exc}", file=sys.stderr)
+        return 1
+    target = root / "index.html"
+    if target.exists() and not force:
+        print(f"  {target} already exists - pass --force to replace it")
+        print(f"  ({target.stat().st_size} bytes)")
+        return 1
+    try:
+        template = PAGE_ASSET.read_text(encoding="utf-8")
+    except OSError as exc:
+        print(f"  The built-in page is missing from this install: {exc}", file=sys.stderr)
+        return 1
+    import html as _html
+
+    page = template.replace("{{FOLDER}}", _html.escape(str(root)))
+    target.write_text(page, encoding="utf-8")
+    print(f"  wrote {target}  ({len(page.encode('utf-8'))} bytes)")
+    print("")
+    print("  now serve it:   python -m folderhost share \"" + str(root) + "\"")
+    return 0
+
+
 def rotate_token(env_path: Path = ENV_PATH, show: bool = False) -> int:
     """Replace the password in .env without printing it.
 
@@ -767,6 +797,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="path to cloudflared(.exe), or the folder holding it")
     parser.add_argument("--check", metavar="URL",
                         help="only test an existing URL with the token from .env")
+    parser.add_argument("--page", metavar="FOLDER",
+                        help="write a ready-made index.html into a folder and exit")
     parser.add_argument("--share", metavar="FOLDER",
                         help="serve a folder over a tunnel (no password) and exit")
     parser.add_argument("--force", action="store_true",
@@ -778,6 +810,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--verbose", action="store_true",
                         help="show all cloudflared output, not just the useful lines")
     args = parser.parse_args(argv)
+
+    if args.page:
+        return write_page(args.page, force=args.force)
 
     if args.share:
         return share(args.share, port=args.port or 8000,

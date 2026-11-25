@@ -21,5 +21,8 @@ folderhost = "folderhost.__main__:main"
 [tool.setuptools]
 packages = ["folderhost"]
 
+[tool.setuptools.package-data]
+folderhost = ["assets/*.html"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
