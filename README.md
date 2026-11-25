@@ -200,6 +200,24 @@ cloudflared tunnel --url http://127.0.0.1:8787  # window 2
 For a stable hostname on your own domain, see
 `deploy/cloudflared-config.yml.example`.
 
+## Tests
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest -q
+```
+
+**146 tests**: 18 traversal shapes, symlink escapes in both directions, token
+spoofing and lockout, timeouts, output caps, `.env` handling, cloudflared
+discovery, the doctor report, and one real end-to-end launch that starts a
+server and runs a command through it.
+
+One test skips when bubblewrap is absent; on Windows a few more skip because
+creating symlinks there needs Developer Mode or admin.
+
+> Use `python -m pytest`, not bare `pytest` — on Windows the script lands in a
+> `Scripts` folder that is often not on PATH.
+
 ## What you hand the AI
 
 ```
