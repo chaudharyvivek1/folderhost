@@ -136,6 +136,19 @@ containing `.env`, `.folderhost`, `.git`, `.ssh`, `id_rsa` or a `*.pem`/`*.key`,
 because this server has no password — `--force` overrides if you mean it. Serve
 a subfolder (`./site`), never your box root.
 
+### Proving it actually works
+
+```bash
+python -m folderhost up        # in one window
+python -m folderhost demo      # in another
+```
+
+`demo` does through the API exactly what you want an agent to do: writes
+`folderhost-demo/calc.py` containing a deliberate bug, runs it, checks that it
+fails with an AssertionError, writes the fix, runs it again, reads the file
+back and lists the folder. Every step is an HTTP call, so a PASS means the API
+is usable, not just reachable.
+
 ### The one file you edit
 
 `.env`, created for you on first run:
@@ -173,6 +186,8 @@ python -m folderhost serve                     # plain server, no tunnel (advanc
 python -m folderhost doctor                    # health report, no password, safe to paste
 python -m folderhost rotate                    # new password in .env, never printed
 python -m folderhost share D:\Vivek\box\site    # publish a folder (no password) and print the URL
+python -m folderhost page D:\Vivek\box\site     # write a ready-made index.html into a folder
+python -m folderhost demo                      # prove write -> run -> fail -> fix -> pass
 ```
 
 ### Windows notes
@@ -226,7 +241,7 @@ pip install -r requirements-dev.txt
 python -m pytest -q
 ```
 
-**174 tests**: 18 traversal shapes, symlink escapes in both directions, token
+**175 tests**: 18 traversal shapes, symlink escapes in both directions, token
 spoofing and lockout, timeouts, output caps, `.env` handling, cloudflared
 discovery, the doctor report, and one real end-to-end launch that starts a
 server and runs a command through it.
@@ -379,7 +394,7 @@ folderhost/
 ├── tests/
 │   ├── test_api.py       the happy paths, 20 tests
 │   ├── test_security.py  attack vectors, 100 tests
-│   └── test_launcher.py  .env, tunnel scrape, handover, doctor, cloudflared discovery, rotate, tunnel filter, share, live check, page writer, 54 tests
+│   └── test_launcher.py  .env, tunnel scrape, handover, doctor, cloudflared discovery, rotate, tunnel filter, share, live check, page writer, demo, 55 tests
 ├── SECURITY.md         threat model + audit report
 ├── Dockerfile, docker-compose.yml
 └── docs/               API.md, AI-CLIENT.md

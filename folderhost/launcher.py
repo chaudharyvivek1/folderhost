@@ -657,7 +657,9 @@ def share(folder: str, port: int = 8000, cloudflared_path: str | None = None,
         if not url:
             print("  cloudflared did not give a URL.", file=sys.stderr)
             return 1
-        print("  checking the public URL ...")
+        print("  checking ...")
+        local_status, local_size, _ = _http_status(
+            f"http://127.0.0.1:{port}/", timeout=10, settle=0)
         status, size, reason = _http_status(url)
 
         print()
@@ -666,6 +668,11 @@ def share(folder: str, port: int = 8000, cloudflared_path: str | None = None,
         print(_line())
         print(f"  URL        {url}")
         print(f"  folder     {root}")
+        if local_status:
+            print(f"  origin     HTTP {local_status}, {local_size} bytes "
+                  f"(127.0.0.1:{port})")
+        else:
+            print(f"  origin     no answer on 127.0.0.1:{port}")
         if status:
             print(f"  check      HTTP {status}, {size} bytes on the first GET")
             if not has_index(root):
@@ -673,8 +680,17 @@ def share(folder: str, port: int = 8000, cloudflared_path: str | None = None,
                 print("               add an index.html to serve something")
         else:
             print(f"  check      could not reach it from here ({reason})")
-            print("             the tunnel IS up - open the URL in a browser;")
-            print("             DNS often needs another few seconds")
+            if local_status:
+                print("             the page itself is fine - only the NAME is not")
+                print("             resolving yet. Your resolver cached a miss.")
+                print("             Try:  ipconfig /flushdns")
+                print("                   nslookup " + url.split("//")[-1].split("/")[0]
+                      + " 1.1.1.1")
+                print("             A browser using secure DNS (DoH) will usually")
+                print("             open it even while this check fails.")
+            else:
+                print("             nothing is answering on the local port either -")
+                print("             the static server is not running")
         print("")
         print("  NO PASSWORD. Anyone with that link can read every file in")
         print("  that folder until you press Ctrl+C.")
@@ -695,6 +711,113 @@ def share(folder: str, port: int = 8000, cloudflared_path: str | None = None,
         _stop(tunnel)
         _stop(server)
     return 0
+
+
+BUGGY_CALC = """\
+def add(a, b):
+    return a - b          # deliberate bug: subtraction instead of addition
+
+
+if __name__ == "__main__":
+    result = add(2, 3)
+    assert result == 5, f"add(2, 3) returned {result}, expected 5"
+    print("ok")
+"""
+
+FIXED_CALC = """\
+def add(a, b):
+    return a + b
+
+
+if __name__ == "__main__":
+    result = add(2, 3)
+    assert result == 5, f"add(2, 3) returned {result}, expected 5"
+    print("ok")
+"""
+
+
+def demo(base_url: str | None = None, token: str | None = None) -> int:
+    """Prove the API can write a file, run it, see it fail, fix it, and re-run.
+
+    This is the question the whole project exists to answer: can an agent do
+    real work in this folder? Everything below goes through the HTTP API, not
+    the local filesystem, so a PASS means the API is genuinely usable.
+    """
+    values, _ = ensure_env(ENV_PATH)
+    token = token or values.get("FOLDERHOST_TOKEN") or ""
+    port = int(values.get("FOLDERHOST_PORT") or 8787)
+    base = (base_url or f"http://127.0.0.1:{port}").rstrip("/")
+    folder = "folderhost-demo"
+    script = f"{folder}/calc.py"
+
+    print()
+    print(_line())
+    print("  FOLDERHOST DEMO - can an agent work in this folder?")
+    print(_line())
+    print(f"  API    {base}")
+    print(f"  files  {folder}/")
+    print("")
+
+    results: list[tuple[str, bool, str]] = []
+
+    def step(name: str, ok: bool, detail: str) -> bool:
+        results.append((name, ok, detail))
+        print(f"  {'PASS' if ok else 'FAIL'}  {name:<34} {detail}")
+        return ok
+
+    python = f'"{sys.executable}"'
+
+    try:
+        info = http_json(base, token, "/info", method="GET", timeout=20)
+        step("server answers", True, f"sandbox={info.get('sandbox')}")
+    except Exception as exc:  # noqa: BLE001
+        step("server answers", False, str(exc))
+        print("\n  Start it first:  python -m folderhost up\n")
+        return 1
+
+    try:
+        written = http_json(base, token, "/write",
+                            {"path": script, "content": BUGGY_CALC}, timeout=20)
+        step("write a file with a bug", True, f"{script} ({written['bytes_written']} bytes)")
+    except Exception as exc:  # noqa: BLE001
+        step("write a file with a bug", False, str(exc))
+        return 1
+
+    run1 = http_json(base, token, "/exec",
+                     {"cmd": f"{python} {script}", "timeout": 60}, timeout=90)
+    output = (run1.get("stderr") or "") + (run1.get("stdout") or "")
+    failed_as_expected = run1.get("exit_code") not in (0, None) and "assert" in output.lower()
+    step("run it and see it fail", failed_as_expected,
+         f"exit {run1.get('exit_code')}, "
+         + ("AssertionError" if "assert" in output.lower() else "no assertion in output"))
+
+    http_json(base, token, "/write",
+              {"path": script, "content": FIXED_CALC}, timeout=20)
+    step("fix the bug by writing again", True, script)
+
+    run2 = http_json(base, token, "/exec",
+                     {"cmd": f"{python} {script}", "timeout": 60}, timeout=90)
+    step("run it again", run2.get("exit_code") == 0,
+         f"exit {run2.get('exit_code')}, stdout {(run2.get('stdout') or '').strip()[:20]!r}")
+
+    read = http_json(base, token, "/read", {"path": script}, timeout=20)
+    step("read it back", "a + b" in read.get("content", ""),
+         f"{read.get('size')} bytes")
+
+    listing = http_json(base, token, "/list", {"path": folder}, timeout=20)
+    names = [entry["name"] for entry in listing.get("entries", [])]
+    step("list the folder", "calc.py" in names, ", ".join(names) or "empty")
+
+    passed = sum(1 for _, ok, _ in results if ok)
+    print()
+    print(_line())
+    if passed == len(results):
+        print("  ALL PASSED - an agent can write files, run code and debug here.")
+        print(f"  Files it created:  {folder}/calc.py")
+    else:
+        print(f"  {passed}/{len(results)} passed - the FAIL lines above say why.")
+    print(_line())
+    return 0 if passed == len(results) else 1
 
 
 def write_page(folder: str, force: bool = False) -> int:
@@ -797,6 +920,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="path to cloudflared(.exe), or the folder holding it")
     parser.add_argument("--check", metavar="URL",
                         help="only test an existing URL with the token from .env")
+    parser.add_argument("--demo", action="store_true",
+                        help="prove the API can write, run and debug a file, then exit")
     parser.add_argument("--page", metavar="FOLDER",
                         help="write a ready-made index.html into a folder and exit")
     parser.add_argument("--share", metavar="FOLDER",
@@ -810,6 +935,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--verbose", action="store_true",
                         help="show all cloudflared output, not just the useful lines")
     args = parser.parse_args(argv)
+
+    if args.demo:
+        return demo(args.check, args.token)
 
     if args.page:
         return write_page(args.page, force=args.force)

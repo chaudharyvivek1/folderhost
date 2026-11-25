@@ -31,6 +31,8 @@ def _parser() -> argparse.ArgumentParser:
     sub.add_parser("up", help="start everything: server + Cloudflare tunnel, then print URL and password (recommended)")
     sub.add_parser("doctor", help="print a health report (no password) that is safe to paste")
     sub.add_parser("rotate", help="write a new password into .env without printing it")
+    sub.add_parser("demo", help="prove an agent can write, run and debug a file through the API")
+
     page = sub.add_parser("page", help="write a ready-made index.html into a folder")
     page.add_argument("folder")
     page.add_argument("--force", action="store_true", help="replace an existing index.html")
@@ -61,6 +63,10 @@ def main(argv: list[str] | None = None) -> int:
     if argv and argv[0] in {"up", "start"}:
         from .launcher import main as launcher_main
         return launcher_main(argv[1:])
+
+    if argv and argv[0] == "demo":
+        from .launcher import main as launcher_main
+        return launcher_main(["--demo", *argv[1:]])
 
     if argv and argv[0] == "page":
         from .launcher import main as launcher_main

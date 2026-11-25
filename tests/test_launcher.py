@@ -522,3 +522,40 @@ def test_written_page_is_served_with_a_real_size(tmp_path):
         assert b"It works." in body
     finally:
         launcher._stop(proc)
+
+
+# --------------------------------------------------------------------------- #
+# demo: write, run, fail, fix, re-run - through the API only
+# --------------------------------------------------------------------------- #
+def test_demo_end_to_end_against_a_live_server(tmp_path, capsys):
+    """The claim the product makes, tested for real: an agent can write a file,
+    run it, see the failure, fix it, and get a pass - all over HTTP."""
+    port = _free_port()
+    box = tmp_path / "box"
+    box.mkdir()
+    token = "demo-e2e-token-1234567890"
+
+    env = {**os.environ,
+           "FOLDERHOST_ROOT": str(box),
+           "FOLDERHOST_TOKEN": token,
+           "FOLDERHOST_PORT": str(port)}
+    project = Path(launcher.__file__).resolve().parent.parent
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "folderhost", "serve", "--log-level", "error"],
+        cwd=str(project), env=env,
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    try:
+        assert launcher.wait_health(f"http://127.0.0.1:{port}", token, timeout=40)
+        code = launcher.demo(base_url=f"http://127.0.0.1:{port}", token=token)
+        out = capsys.readouterr().out
+        assert code == 0, out
+        assert "ALL PASSED" in out
+        assert out.count("PASS") >= 6
+        assert "FAIL" not in out
+        # the agent really did write the file into the jail
+        script = box / "folderhost-demo" / "calc.py"
+        assert script.is_file()
+        assert "a + b" in script.read_text()      # the fixed version survived
+    finally:
+        launcher._stop(proc)
