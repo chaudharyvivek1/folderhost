@@ -528,6 +528,131 @@ def run(args: argparse.Namespace) -> int:
     return 0 if exec_ok else 1
 
 
+# Names that must never be published by a password-less static server.
+_RISKY_NAMES = {".env", ".folderhost", ".git", ".ssh", "id_rsa", "id_ed25519",
+                "credentials", ".aws", ".npmrc", ".netrc"}
+
+
+def risky_entries(root: Path) -> list[str]:
+    """Things in ``root`` that would be a disaster to publish without a password."""
+    try:
+        names = [entry.name for entry in root.iterdir()]
+    except OSError:
+        return []
+    found = []
+    for name in names:
+        lowered = name.lower()
+        if lowered in _RISKY_NAMES or lowered.endswith((".pem", ".pfx", ".key")):
+            found.append(name)
+    return sorted(found)
+
+
+def _wait_port(port: int, timeout: float = 20.0) -> bool:
+    import socket
+
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        try:
+            with socket.create_connection(("127.0.0.1", port), timeout=0.5):
+                return True
+        except OSError:
+            time.sleep(0.25)
+    return False
+
+
+def _http_status(url: str, timeout: float = 20.0) -> tuple[int | None, int]:
+    """(status, bytes) for a plain GET, retried while the tunnel warms up."""
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        try:
+            with urllib.request.urlopen(url, timeout=8) as response:
+                body = response.read(4096)
+                return response.status, len(body)
+        except urllib.error.HTTPError as exc:
+            return exc.code, 0
+        except (urllib.error.URLError, OSError):
+            time.sleep(1.5)
+    return None, 0
+
+
+def share(folder: str, port: int = 8000, cloudflared_path: str | None = None,
+          force: bool = False) -> int:
+    """Serve one folder over a tunnel - no password, so keep it boring.
+
+    This is for a page or a report you want to look at from a phone, not for
+    anything private.
+    """
+    root = Path(folder).expanduser()
+    if not root.exists() or not root.is_dir():
+        print(f"  Not a folder: {root}", file=sys.stderr)
+        return 1
+
+    risky = risky_entries(root)
+    if risky and not force:
+        print("  Refusing to publish this folder without a password.\n")
+        print(f"  {root} contains: {', '.join(risky)}")
+        print("  Anyone with the link could download those. Serve a subfolder")
+        print("  instead (e.g. .\\site), or pass --force if you accept the risk.\n")
+        return 1
+
+    print(f"  serving {root} on http://127.0.0.1:{port}")
+    server = subprocess.Popen(
+        [sys.executable, "-m", "http.server", str(port), "--directory", str(root)],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    tunnel = None
+    try:
+        if not _wait_port(port, 20):
+            print("  The static server did not start (is the port busy?).", file=sys.stderr)
+            return 1
+        print("  static server up")
+
+        cloudflared, note = resolve_cloudflared(cloudflared_path)
+        if not cloudflared:
+            print("  no cloudflared - local only")
+            if note:
+                print(f"  {note}")
+            print(f"\n  URL: http://127.0.0.1:{port}")
+            print("  Press Ctrl+C to stop.")
+            while True:
+                time.sleep(1)
+        print("  opening tunnel ...")
+        tunnel, url = start_tunnel(cloudflared, port)
+        if not url:
+            print("  cloudflared did not give a URL.", file=sys.stderr)
+            return 1
+        status, size = _http_status(url)
+
+        print()
+        print(_line())
+        print("  PAGE IS LIVE")
+        print(_line())
+        print(f"  URL        {url}")
+        print(f"  folder     {root}")
+        print(f"  check      {status if status else 'no answer'} "
+              f"({size} bytes on the first GET)")
+        print("")
+        print("  NO PASSWORD. Anyone with that link can read every file in")
+        print("  that folder until you press Ctrl+C.")
+        print(_line())
+        print("  Press Ctrl+C to stop.")
+        print(_line())
+        while True:
+            if server.poll() is not None:
+                print("  static server exited.")
+                break
+            if tunnel is not None and tunnel.poll() is not None:
+                print("  tunnel exited.")
+                break
+            time.sleep(1)
+    except KeyboardInterrupt:
+        print("\n  Stopping ...")
+    finally:
+        _stop(tunnel)
+        _stop(server)
+    return 0
+
+
 def rotate_token(env_path: Path = ENV_PATH, show: bool = False) -> int:
     """Replace the password in .env without printing it.
 
@@ -600,6 +725,10 @@ def main(argv: list[str] | None = None) -> int:
                         help="path to cloudflared(.exe), or the folder holding it")
     parser.add_argument("--check", metavar="URL",
                         help="only test an existing URL with the token from .env")
+    parser.add_argument("--share", metavar="FOLDER",
+                        help="serve a folder over a tunnel (no password) and exit")
+    parser.add_argument("--force", action="store_true",
+                        help="with --share: publish even if the folder holds secrets")
     parser.add_argument("--rotate", action="store_true",
                         help="write a new password into .env (not printed) and exit")
     parser.add_argument("--show", action="store_true",
@@ -607,6 +736,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--verbose", action="store_true",
                         help="show all cloudflared output, not just the useful lines")
     args = parser.parse_args(argv)
+
+    if args.share:
+        return share(args.share, port=args.port or 8000,
+                     cloudflared_path=args.cloudflared, force=args.force)
 
     if args.rotate:
         return rotate_token(ENV_PATH, show=args.show)

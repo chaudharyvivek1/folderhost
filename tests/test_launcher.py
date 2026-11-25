@@ -335,3 +335,56 @@ def test_tunnel_filter_keeps_what_matters(line):
 ])
 def test_tunnel_filter_drops_the_noise(line):
     assert launcher.tunnel_line_matters(line) is False
+
+
+# --------------------------------------------------------------------------- #
+# share: publish one folder, refuse to publish secrets
+# --------------------------------------------------------------------------- #
+def test_share_refuses_a_folder_holding_dot_env(tmp_path, capsys):
+    (tmp_path / ".env").write_text("FOLDERHOST_TOKEN=secret\n")
+    (tmp_path / "index.html").write_text("<h1>hi</h1>")
+    code = launcher.share(str(tmp_path), port=8911)
+    out = capsys.readouterr().out
+    assert code == 1
+    assert "Refusing" in out and ".env" in out
+    assert "secret" not in out
+
+
+def test_share_refuses_folderhost_state_and_keys(tmp_path, capsys):
+    (tmp_path / ".folderhost").mkdir()
+    (tmp_path / "server.pem").write_text("key")
+    code = launcher.share(str(tmp_path), port=8912)
+    out = capsys.readouterr().out
+    assert code == 1
+    assert ".folderhost" in out and "server.pem" in out
+
+
+def test_share_rejects_a_missing_folder(tmp_path, capsys):
+    assert launcher.share(str(tmp_path / "nope"), port=8913) == 1
+    assert "Not a folder" in capsys.readouterr().err
+
+
+def test_risky_entries_ignores_normal_files(tmp_path):
+    (tmp_path / "index.html").write_text("x")
+    (tmp_path / "style.css").write_text("x")
+    (tmp_path / "data.json").write_text("x")
+    assert launcher.risky_entries(tmp_path) == []
+
+
+def test_share_serves_a_clean_folder(tmp_path):
+    """The static server really serves the file; no tunnel in this test."""
+    import urllib.request
+
+    (tmp_path / "index.html").write_text("<h1>hello from the test</h1>")
+    port = 8914
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "http.server", str(port), "--directory", str(tmp_path)],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    try:
+        assert launcher._wait_port(port, 20), "static server did not start"
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=10) as response:
+            assert response.status == 200
+            assert b"hello from the test" in response.read()
+    finally:
+        launcher._stop(proc)

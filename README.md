@@ -119,6 +119,18 @@ the moment the server restarts, and the public URL changes with it. There is no
 need to copy the secret through a terminal, a screenshot or a chat window to
 rotate it.
 
+### Showing someone a page
+
+```bash
+python -m folderhost share ./site
+```
+
+One command, one window: starts a static server on that folder, opens a tunnel,
+checks the public URL answers, and prints it. It **refuses** to publish a folder
+containing `.env`, `.folderhost`, `.git`, `.ssh`, `id_rsa` or a `*.pem`/`*.key`,
+because this server has no password — `--force` overrides if you mean it. Serve
+a subfolder (`./site`), never your box root.
+
 ### The one file you edit
 
 `.env`, created for you on first run:
@@ -155,6 +167,7 @@ python -m folderhost up --verbose              # show all cloudflared output
 python -m folderhost serve                     # plain server, no tunnel (advanced)
 python -m folderhost doctor                    # health report, no password, safe to paste
 python -m folderhost rotate                    # new password in .env, never printed
+python -m folderhost share D:\Vivek\box\site    # publish a folder (no password) and print the URL
 ```
 
 ### Windows notes
@@ -208,7 +221,7 @@ pip install -r requirements-dev.txt
 python -m pytest -q
 ```
 
-**157 tests**: 18 traversal shapes, symlink escapes in both directions, token
+**162 tests**: 18 traversal shapes, symlink escapes in both directions, token
 spoofing and lockout, timeouts, output caps, `.env` handling, cloudflared
 discovery, the doctor report, and one real end-to-end launch that starts a
 server and runs a command through it.
@@ -361,7 +374,7 @@ folderhost/
 ├── tests/
 │   ├── test_api.py       the happy paths, 20 tests
 │   ├── test_security.py  attack vectors, 100 tests
-│   └── test_launcher.py  .env, tunnel scrape, handover, doctor, cloudflared discovery, rotate, tunnel filter, 36 tests
+│   └── test_launcher.py  .env, tunnel scrape, handover, doctor, cloudflared discovery, rotate, tunnel filter, share, 42 tests
 ├── SECURITY.md         threat model + audit report
 ├── Dockerfile, docker-compose.yml
 └── docs/               API.md, AI-CLIENT.md

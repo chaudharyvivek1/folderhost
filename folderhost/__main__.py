@@ -31,6 +31,12 @@ def _parser() -> argparse.ArgumentParser:
     sub.add_parser("up", help="start everything: server + Cloudflare tunnel, then print URL and password (recommended)")
     sub.add_parser("doctor", help="print a health report (no password) that is safe to paste")
     sub.add_parser("rotate", help="write a new password into .env without printing it")
+    share = sub.add_parser("share", help="serve a folder over a tunnel, no password (a page, a report)")
+    share.add_argument("folder", help="the folder to publish")
+    share.add_argument("--port", type=int, default=8000)
+    share.add_argument("--cloudflared", help="path to cloudflared(.exe)")
+    share.add_argument("--force", action="store_true",
+                       help="publish even if the folder holds .env or .folderhost")
 
     serve = sub.add_parser("serve", help="start the HTTP API only (default command)")
     serve.add_argument("--root", help="the only folder the API may touch")
@@ -51,6 +57,10 @@ def main(argv: list[str] | None = None) -> int:
     if argv and argv[0] in {"up", "start"}:
         from .launcher import main as launcher_main
         return launcher_main(argv[1:])
+
+    if argv and argv[0] == "share":
+        from .launcher import main as launcher_main
+        return launcher_main(["--share", *argv[1:]])
 
     if argv and argv[0] == "rotate":
         from .launcher import rotate_token
