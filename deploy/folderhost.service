@@ -1,0 +1,33 @@
+[Unit]
+Description=folderhost - token-protected terminal API for one folder
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# ---- edit these two lines ----
+User=%i
+WorkingDirectory=/home/YOUR_USER/folderhost
+Environment="FOLDERHOST_ROOT=/home/YOUR_USER/box"
+Environment="FOLDERHOST_TOKEN=CHANGE_ME_TO_A_LONG_RANDOM_TOKEN"
+Environment="FOLDERHOST_HOST=127.0.0.1"
+Environment="FOLDERHOST_PORT=8787"
+Environment="FOLDERHOST_SANDBOX=bwrap"
+Environment="FOLDERHOST_MAX_TIMEOUT=300"
+Environment="FOLDERHOST_AUDIT_LOG=/home/YOUR_USER/box/.folderhost/audit.log"
+# -----------------------------
+ExecStart=/home/YOUR_USER/folderhost/.venv/bin/python -m folderhost serve
+Restart=always
+RestartSec=3
+
+# Basic hardening: no new privileges, private tmp, read-only system paths.
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/YOUR_USER/box
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+
+[Install]
+WantedBy=multi-user.target

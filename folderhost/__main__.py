@@ -1,4 +1,4 @@
-"""Command line entry point: ``python -m folderbox``."""
+"""Command line entry point: ``python -m folderhost``."""
 
 from __future__ import annotations
 
@@ -22,15 +22,15 @@ BANNER = """
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="folderbox",
+        prog="folderhost",
         description="Expose one folder over HTTP with a token, for a remote AI agent.",
     )
-    parser.add_argument("--version", action="version", version=f"folderbox {VERSION}")
+    parser.add_argument("--version", action="version", version=f"folderhost {VERSION}")
     sub = parser.add_subparsers(dest="command")
 
     serve = sub.add_parser("serve", help="start the HTTP API (default command)")
     serve.add_argument("--root", help="the only folder the API may touch")
-    serve.add_argument("--token", help="shared secret (or set FOLDERBOX_TOKEN)")
+    serve.add_argument("--token", help="shared secret (or set FOLDERHOST_TOKEN)")
     serve.add_argument("--host", default=None, help="bind address (default 127.0.0.1)")
     serve.add_argument("--port", type=int, default=None, help="bind port (default 8787)")
     serve.add_argument("--log-level", default="info")
@@ -61,7 +61,7 @@ def main(argv: list[str] | None = None) -> int:
             port=getattr(args, "port", None),
         )
     except ConfigError as exc:
-        print(f"folderbox: {exc}", file=sys.stderr)
+        print(f"folderhost: {exc}", file=sys.stderr)
         return 2
 
     if args.command == "check":
@@ -85,8 +85,16 @@ def main(argv: list[str] | None = None) -> int:
     print(BANNER)
     print(f"  root     : {config.root}")
     print(f"  listening: http://{config.host}:{config.port}")
-    print(f"  sandbox  : {config.sandbox}")
+    print(f"  sandbox  : {config.sandbox_resolved}" + (
+        " (terminal confined to the folder)" if config.isolated
+        else " (NOT confined: commands run as you, anywhere)"))
     print(f"  token    : {config.token_hint}")
+    if not config.isolated:
+        print("  WARNING  : FOLDERHOST_SANDBOX is 'none'. The API cannot name a path"
+              " outside the root, but a shell command can still read your files.\n"
+              "             Install bubblewrap (Linux) or use the Docker image for a"
+              " real jail, or set FOLDERHOST_REQUIRE_SANDBOX=1 to refuse this.",
+              file=sys.stderr)
     if config.host not in {"127.0.0.1", "localhost", "::1"}:
         print("  WARNING  : bound to a public interface. Put it behind cloudflared "
               "and keep the token secret.", file=sys.stderr)

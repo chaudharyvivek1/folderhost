@@ -1,4 +1,4 @@
-# Runs folderbox inside a container: the container IS the jail.
+# Runs folderhost inside a container: the container IS the jail.
 # Only the folder you mount at /box is visible to commands.
 FROM python:3.12-slim
 
@@ -9,13 +9,13 @@ RUN apt-get update \
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
-COPY folderbox ./folderbox
+COPY folderhost ./folderhost
 
-ENV FOLDERBOX_ROOT=/box \
-    FOLDERBOX_HOST=0.0.0.0 \
-    FOLDERBOX_PORT=8787 \
-    FOLDERBOX_SANDBOX=none \
+ENV FOLDERHOST_ROOT=/box \
+    FOLDERHOST_HOST=0.0.0.0 \
+    FOLDERHOST_PORT=8787 \
+    FOLDERHOST_SANDBOX=none \
     PYTHONUNBUFFERED=1
 
 EXPOSE 8787
-CMD ["python", "-m", "folderbox", "serve"]
+CMD ["python", "-m", "folderhost", "serve"]

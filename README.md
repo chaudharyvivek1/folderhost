@@ -1,15 +1,15 @@
-# folderbox
+# folderhost
 
 **Give a remote AI a terminal on your own machine — locked to one folder, behind one password.**
 
-`folderbox` is a small self-hosted HTTP API that exposes exactly one folder on
+`folderhost` is a small self-hosted HTTP API that exposes exactly one folder on
 your PC: run commands in it, read and write files in it, list it, search it.
 It binds to `127.0.0.1` and is meant to be published through a
 [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-tunnel/), so
 you hand your agent a URL and a token and nothing else.
 
 ```
-your AI agent ──HTTPS──> cloudflared ──> 127.0.0.1:8787 ──> folderbox ──> ~/box
+your AI agent ──HTTPS──> cloudflared ──> 127.0.0.1:8787 ──> folderhost ──> ~/box
                                                         (token + path jail)
 ```
 
@@ -22,7 +22,7 @@ the risk. Read [Security model](#security-model) before you expose it.
 ## Features
 
 - **One folder, enforced.** Every path is resolved (symlinks included) and must
-  stay inside `FOLDERBOX_ROOT`; anything else is `403`.
+  stay inside `FOLDERHOST_ROOT`; anything else is `403`.
 - **One password.** A bearer token on every route, compared in constant time,
   with an IP lockout after repeated failures.
 - **Terminal, not just files.** `POST /exec` runs a real shell command with a
@@ -33,7 +33,8 @@ the risk. Read [Security model](#security-model) before you expose it.
 - **Bounded by design.** Max timeout, max output, max file size, max parallel
   commands — a runaway agent cannot fork-bomb the box or flood the tunnel.
 - **Audit log.** One JSON line per action: who, what, exit code, duration.
-- **Three isolation levels.** plain process → `bubblewrap` (Linux) → Docker.
+- **Three isolation levels.** plain process → `bubblewrap` (Linux) → Docker, with
+  `/selftest` to prove which one you are actually running.
 - **Works with any agent.** Plain REST + OpenAPI at `/docs`, an OpenAI
   function-calling schema in `ai-tools.json`, and an MCP server for Claude
   Desktop / Cursor.
@@ -43,23 +44,23 @@ the risk. Read [Security model](#security-model) before you expose it.
 ### Linux / macOS
 
 ```bash
-git clone https://github.com/chaudharyvivek1/folderbox.git
-cd folderbox
+git clone https://github.com/chaudharyvivek1/folderhost.git
+cd folderhost
 python3 -m venv .venv && . .venv/bin/activate
 pip install -r requirements.txt
 
-python -m folderbox token                 # prints a token, copy it
-export FOLDERBOX_ROOT="$HOME/box"         # the only folder exposed
-export FOLDERBOX_TOKEN="paste-the-token"
-mkdir -p "$FOLDERBOX_ROOT"
-python -m folderbox serve
+python -m folderhost token                 # prints a token, copy it
+export FOLDERHOST_ROOT="$HOME/box"         # the only folder exposed
+export FOLDERHOST_TOKEN="paste-the-token"
+mkdir -p "$FOLDERHOST_ROOT"
+python -m folderhost serve
 ```
 
 ### Windows (PowerShell)
 
 ```powershell
-git clone https://github.com/chaudharyvivek1/folderbox.git
-cd folderbox
+git clone https://github.com/chaudharyvivek1/folderhost.git
+cd folderhost
 .\deploy\start-windows.ps1 -Box "D:\work\box"
 ```
 
@@ -77,19 +78,20 @@ For a stable hostname on your own domain, see
 
 ```bash
 curl -s http://127.0.0.1:8787/exec \
-  -H "Authorization: Bearer $FOLDERBOX_TOKEN" \
+  -H "Authorization: Bearer $FOLDERHOST_TOKEN" \
   -H 'Content-Type: application/json' \
   -d '{"cmd": "pwd && ls -la"}'
 ```
 
 Or run the test suite: `pip install -r requirements-dev.txt && pytest -q`
-(20 tests, including jail-escape and timeout cases).
+(120 tests: 18 traversal shapes, symlink escapes in both directions, token
+spoofing, timeouts, output caps; one is skipped when bubblewrap is absent).
 
 ## What you hand the AI
 
 ```
 URL    https://your-tunnel.trycloudflare.com
-TOKEN  your FOLDERBOX_TOKEN
+TOKEN  your FOLDERHOST_TOKEN
 ```
 
 Then either paste `ai-tools.json` into the model's `tools`, or point an MCP
@@ -111,55 +113,60 @@ the agent inside the folder.
 | `POST` | `/move` | rename / move |
 | `POST` | `/delete` | delete file or tree |
 | `POST` | `/search` | grep-like content search |
+| `GET` | `/selftest` | prove whether commands are really confined |
 
-Full request/response shapes: [docs/API.md](docs/API.md). Live Swagger at
-`/docs`.
+Full request/response shapes: [docs/API.md](docs/API.md). Swagger at `/docs`
+when `FOLDERHOST_DOCS=1` (off by default: an unauthenticated schema is a free
+map of the API).
 
 ## Security model
 
-Be clear-eyed about what this does and does not do.
+There are two separate promises here, and only one of them is free.
 
-**What is enforced**
+**Promise A — the API cannot name a path outside the folder.** Always on.
+Every path from every route is resolved (symlinks followed) and compared with
+the root; violations get `403`. 18 traversal shapes and both symlink directions
+are covered by tests.
 
-| Threat | Handled |
-|---|---|
-| Reading or writing outside the folder through the API | Yes — path jail, symlinks resolved, `403` |
-| Symlink inside the folder pointing outside | Yes — rejected |
-| Anyone on the internet without the token | Yes — 401, IP lockout after 10 failures |
-| Runaway command hogging the machine | Partly — per-command timeout, output cap, concurrency cap |
-| Your shell's env vars leaking to the agent | Yes — whitelist only |
+**Promise B — a shell command cannot touch anything outside the folder.** Needs
+a sandbox:
 
-**What is *not* enforced with `FOLDERBOX_SANDBOX=none`**
+| Mode | A | B | Notes |
+|---|---|---|---|
+| `FOLDERHOST_SANDBOX=none` | yes | **no** | commands run as you, anywhere |
+| `FOLDERHOST_SANDBOX=bwrap` | yes | yes | Linux + `apt install bubblewrap`; default when available |
+| Docker image | yes | yes | the container is the jail |
+| `FOLDERHOST_REQUIRE_SANDBOX=1` | yes | yes, or it refuses to start | |
 
-A shell command can still do anything your user account can: `cat ~/.ssh/id_rsa`,
-`curl` a file out, read `~/.bash_history`. The jail bounds the *API*, not the
-*shell*. If you are exposing this to the internet, use one of:
-
-```bash
-# Linux: real filesystem sandbox per command
-sudo apt install bubblewrap
-export FOLDERBOX_SANDBOX=bwrap    # folder writable, system read-only, empty /tmp
-```
+`auto` (the default) uses bubblewrap when present and prints a loud warning
+when it is not. Ask the server which state you are in:
 
 ```bash
-# Anywhere Docker runs: the container is the jail
-echo "FOLDERBOX_TOKEN=$FOLDERBOX_TOKEN" > .env
-echo "FOLDERBOX_ROOT=$HOME/box"       >> .env
-docker compose up -d
+curl -s $URL/selftest -H "Authorization: Bearer $TOKEN"
+# {"sandbox":"bwrap","confined":true,...}
+# {"sandbox":"none","confined":false,"note":"Commands can reach files outside the folder..."}
 ```
 
-Checklist before you open the tunnel:
+`/selftest` drops a canary file in the host temp directory, tries to read and
+write it from inside a command, and lets the host decide the verdict — never the
+command's exit code. It tells the truth even when the truth is "not confined".
 
-1. `FOLDERBOX_TOKEN` is at least 32 random characters (`python -m folderbox token`).
-2. `FOLDERBOX_HOST` stays `127.0.0.1` — only cloudflared talks to it.
-3. The root folder contains nothing you would mind leaking; move `.ssh`,
-   `.env` files and API keys out of it.
-4. `FOLDERBOX_AUDIT_LOG` is set, and you actually read it.
-5. Cloudflare Access (Zero Trust) in front of the hostname if you want a second
-   login on top of the token.
-6. Rotate the token (restart with a new one) when you are done with a session.
+`FOLDERHOST_SANDBOX_NET=0` also cuts network egress from sandboxed commands
+(then `pip install` and `git fetch` stop working).
 
-`folderbox` is a personal tool, not a multi-tenant service. One user, one
+The full threat model, the eight defects the audit found and their fixes, and
+the residual risks are in **[SECURITY.md](SECURITY.md)**. The short version:
+
+- **Fixed and tested:** a `/search` symlink escape that read files outside the
+  jail, `CF-Connecting-IP` spoofing that defeated the lockout, a hung request
+  after a timeout, unbounded request bodies, public `/docs`, and a symlink-swap
+  race on file opens.
+- **Still true:** with `sandbox=none` a command can `cat ~/.ssh/id_rsa`. The
+  jail bounds the API, not the shell. Install bubblewrap or use Docker.
+- **Not hermetic even with bwrap:** `/etc` is read-only visible and the network
+  is shared by default.
+
+`folderhost` is a personal tool, not a multi-tenant service. One user, one
 folder, one token.
 
 ## Configuration
@@ -169,34 +176,42 @@ Everything is an environment variable (or a CLI flag for `--root`, `--token`,
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `FOLDERBOX_ROOT` | *required* | the only folder the API may touch |
-| `FOLDERBOX_TOKEN` | *required* | shared secret, min 12 chars, use 32+ |
-| `FOLDERBOX_HOST` | `127.0.0.1` | bind address |
-| `FOLDERBOX_PORT` | `8787` | bind port |
-| `FOLDERBOX_SANDBOX` | `none` | `none` or `bwrap` |
-| `FOLDERBOX_DEFAULT_TIMEOUT` | `60` | seconds per command when the caller omits it |
-| `FOLDERBOX_MAX_TIMEOUT` | `300` | hard ceiling per command |
-| `FOLDERBOX_MAX_OUTPUT` | `262144` | bytes kept per stream |
-| `FOLDERBOX_MAX_READ` | `2097152` | bytes per `/read` |
-| `FOLDERBOX_MAX_FILE_WRITE` | `8388608` | bytes per `/write` |
-| `FOLDERBOX_MAX_CONCURRENCY` | `2` | parallel commands |
-| `FOLDERBOX_ALLOW_DELETE` | `1` | set `0` to disable `/delete` |
-| `FOLDERBOX_AUDIT_LOG` | unset | JSONL file, one line per action |
-| `FOLDERBOX_SHELL` | `bash` | shell used for `cmd` |
+| `FOLDERHOST_ROOT` | *required* | the only folder the API may touch |
+| `FOLDERHOST_TOKEN` | *required* | shared secret, min 12 chars, use 32+ |
+| `FOLDERHOST_HOST` | `127.0.0.1` | bind address |
+| `FOLDERHOST_PORT` | `8787` | bind port |
+| `FOLDERHOST_SANDBOX` | `auto` | `auto`, `none` or `bwrap` |
+| `FOLDERHOST_SANDBOX_NET` | `1` | give sandboxed commands network access |
+| `FOLDERHOST_REQUIRE_SANDBOX` | `0` | refuse to start when no sandbox is available |
+| `FOLDERHOST_TRUST_PROXY` | `0` | trust `CF-Connecting-IP` from any peer (loopback always trusted) |
+| `FOLDERHOST_DOCS` | `0` | serve `/docs` and `/openapi.json` |
+| `FOLDERHOST_DEFAULT_TIMEOUT` | `60` | seconds per command when the caller omits it |
+| `FOLDERHOST_MAX_TIMEOUT` | `300` | hard ceiling per command |
+| `FOLDERHOST_MAX_OUTPUT` | `262144` | bytes kept per stream |
+| `FOLDERHOST_MAX_READ` | `2097152` | bytes per `/read` |
+| `FOLDERHOST_MAX_FILE_WRITE` | `8388608` | bytes per `/write` |
+| `FOLDERHOST_MAX_CONCURRENCY` | `2` | parallel commands |
+| `FOLDERHOST_MAX_LIST_FILES` | `20000` | entries a `/list` walk may collect |
+| `FOLDERHOST_MAX_SEARCH_FILES` | `5000` | files a `/search` may open |
+| `FOLDERHOST_SEARCH_BUDGET_S` | `15` | wall-clock budget for `/search` |
+| `FOLDERHOST_ALLOW_DELETE` | `1` | set `0` to disable `/delete` |
+| `FOLDERHOST_AUDIT_LOG` | unset | JSONL file, one line per action |
+| `FOLDERHOST_AUDIT_MAX_BYTES` | `10485760` | rotate the audit log past this size |
+| `FOLDERHOST_SHELL` | `bash` | shell used for `cmd` |
 
 CLI:
 
 ```bash
-python -m folderbox token     # generate a token
-python -m folderbox check     # validate config and print it
-python -m folderbox serve     # run the API
+python -m folderhost token     # generate a token
+python -m folderhost check     # validate config and print it
+python -m folderhost serve     # run the API
 ```
 
 ## Layout
 
 ```
-folderbox/
-├── folderbox/
+folderhost/
+├── folderhost/
 │   ├── api.py          routes, auth dependency, audit, throttle
 │   ├── security.py     path jail + constant-time token check
 │   ├── executor.py     process runner: timeout, output cap, bwrap
@@ -206,7 +221,10 @@ folderbox/
 ├── ai-tools.json       OpenAI function-calling schema
 ├── examples/client.py  tiny Python client
 ├── deploy/             systemd unit, cloudflared config, setup scripts
-├── tests/test_api.py   20 tests
+├── tests/
+│   ├── test_api.py       the happy paths, 20 tests
+│   └── test_security.py  attack vectors, 100 tests
+├── SECURITY.md         threat model + audit report
 ├── Dockerfile, docker-compose.yml
 └── docs/               API.md, AI-CLIENT.md
 ```

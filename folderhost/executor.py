@@ -1,12 +1,12 @@
 """Command execution with a timeout, an output cap and an optional OS sandbox.
 
-The jail (see :mod:`folderbox.security`) decides which *paths* the API may name.
+The jail (see :mod:`folderhost.security`) decides which *paths* the API may name.
 It cannot stop a shell command from reading ``/etc/passwd`` - that needs a real
 sandbox.  Two modes:
 
-* ``FOLDERBOX_SANDBOX=none``  - commands run as your user, with the jail folder
+* ``FOLDERHOST_SANDBOX=none``  - commands run as your user, with the jail folder
   as the working directory and HOME.  Fast, works everywhere.
-* ``FOLDERBOX_SANDBOX=bwrap`` - Linux only, needs the ``bubblewrap`` package.
+* ``FOLDERHOST_SANDBOX=bwrap`` - Linux only, needs the ``bubblewrap`` package.
   The process sees the jail folder writable, the system read-only, an empty
   /tmp, and nothing else.  This is what you want on a machine exposed to the
   internet.
@@ -48,6 +48,10 @@ _PASSTHROUGH = (
 
 _DEFAULT_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 
+# Vars the jail sets itself; letting a caller override them would break the
+# working-directory / HOME assumptions the jail relies on.
+_RESERVED_ENV = {"HOME", "TMPDIR", "PWD", "FOLDERHOST"}
+
 
 def build_env(root: Path, extra: dict[str, str] | None = None) -> dict[str, str]:
     env: dict[str, str] = {}
@@ -57,14 +61,18 @@ def build_env(root: Path, extra: dict[str, str] | None = None) -> dict[str, str]
             env[key] = value
     env.setdefault("PATH", _DEFAULT_PATH)
     env["HOME"] = str(root)
-    env["TMPDIR"] = str(root / ".folderbox-tmp")
+    env["TMPDIR"] = str(root / ".folderhost-tmp")
     env["PWD"] = str(root)
-    env["FOLDERBOX"] = "1"
+    env["FOLDERHOST"] = "1"
     env["PYTHONUNBUFFERED"] = "1"
     if extra:
         for key, value in extra.items():
             if not isinstance(key, str) or not key.isidentifier():
                 raise ValueError(f"invalid env var name: {key!r}")
+            if key.upper() in _RESERVED_ENV:
+                raise ValueError(
+                    f"{key} is managed by folderhost and cannot be overridden"
+                )
             env[key] = str(value)
     return env
 
@@ -74,17 +82,20 @@ def _bwrap_available() -> bool:
 
 
 def build_argv(cmd: str, cwd: Path, root: Path, shell: str | None,
-               sandbox: str) -> tuple[list[str] | str, bool]:
+               sandbox: str, network: bool = True) -> tuple[list[str] | str, bool]:
     """Return (argv_or_command_string, use_shell)."""
     if sandbox == "bwrap":
         if not _bwrap_available():
             raise RuntimeError(
-                "FOLDERBOX_SANDBOX=bwrap but bubblewrap is not installed. "
+                "FOLDERHOST_SANDBOX=bwrap but bubblewrap is not installed. "
                 "Install it (apt install bubblewrap / dnf install bubblewrap) "
-                "or set FOLDERBOX_SANDBOX=none."
+                "or set FOLDERHOST_SANDBOX=none."
             )
-        argv = ["bwrap", "--die-with-parent", "--unshare-all", "--share-net",
-                "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp"]
+        argv = ["bwrap", "--die-with-parent", "--unshare-all"]
+        if network:
+            # Needed for pip install / npm install / git fetch.
+            argv.append("--share-net")
+        argv += ["--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp"]
         for base in ("/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64",
                      "/etc", "/opt", "/run"):
             if Path(base).exists():
@@ -98,13 +109,13 @@ def build_argv(cmd: str, cwd: Path, root: Path, shell: str | None,
 
 def run(cmd: str, cwd: Path, root: Path, timeout: int, max_output: int,
         shell: str | None = None, sandbox: str = "none",
-        env_extra: dict[str, str] | None = None) -> ExecResult:
+        env_extra: dict[str, str] | None = None, network: bool = True) -> ExecResult:
     if not cmd or not cmd.strip():
         raise ValueError("cmd must not be empty")
 
     env = build_env(root, env_extra)
-    (root / ".folderbox-tmp").mkdir(parents=True, exist_ok=True)
-    argv, use_shell = build_argv(cmd, cwd, root, shell, sandbox)
+    (root / ".folderhost-tmp").mkdir(parents=True, exist_ok=True)
+    argv, use_shell = build_argv(cmd, cwd, root, shell, sandbox, network)
 
     started = time.monotonic()
     if os.name == "nt":
@@ -127,16 +138,24 @@ def run(cmd: str, cwd: Path, root: Path, timeout: int, max_output: int,
 
 
 def _kill(proc: subprocess.Popen) -> None:
+    """Kill the whole tree, not just the shell we started."""
     try:
         if os.name != "nt":
             os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
-        else:
-            proc.kill()
+            return
     except (ProcessLookupError, PermissionError, OSError):
+        pass
+    if os.name == "nt":
         try:
-            proc.kill()
-        except OSError:
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)],
+                           capture_output=True, timeout=10)
+            return
+        except (OSError, subprocess.SubprocessError):
             pass
+    try:
+        proc.kill()
+    except OSError:
+        pass
 
 
 def _run_posix(argv, cwd: Path, env: dict[str, str], timeout: int,
@@ -206,18 +225,27 @@ def _run_posix(argv, cwd: Path, env: dict[str, str], timeout: int,
         except subprocess.TimeoutExpired:
             pass
 
-    # Read anything left in the pipe buffers after a kill.
+    # Drain whatever is already buffered in the pipes without blocking.  A
+    # grandchild that escaped the process group can hold a pipe open forever,
+    # and a blocking read() here would hang the whole request.
     for stream, name in ((proc.stdout, "stdout"), (proc.stderr, "stderr")):
-        try:
-            leftover = stream.read() or b""
-        except (OSError, ValueError):
-            leftover = b""
-        if leftover:
-            if total + len(leftover) <= max_output:
-                buffers[name] += leftover
+        drain_until = time.monotonic() + 0.5
+        while time.monotonic() < drain_until:
+            try:
+                chunk = os.read(stream.fileno(), 65536)
+            except (BlockingIOError, OSError, ValueError):
+                break
+            if not chunk:
+                break
+            total += len(chunk)
+            if total <= max_output:
+                buffers[name] += chunk
             else:
                 truncated = True
-            total += len(leftover)
+        try:
+            stream.close()
+        except (OSError, ValueError):
+            pass
 
     return (
         proc.returncode,

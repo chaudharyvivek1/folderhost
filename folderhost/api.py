@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import fnmatch
 import json
 import os
 import platform
@@ -20,9 +21,19 @@ from pydantic import BaseModel, Field
 
 from . import executor
 from .config import VERSION, Config
-from .security import PathEscape, extract_token, relpath, resolve_in_root, token_matches
+from .security import (
+    PathEscape,
+    extract_token,
+    is_within,
+    open_read,
+    open_write,
+    relpath,
+    resolve_in_root,
+    token_matches,
+)
 
 MAX_LIST_ENTRIES = 5000
+LOOPBACK = {"127.0.0.1", "::1", "localhost"}
 
 
 # --------------------------------------------------------------------------- #
@@ -86,8 +97,11 @@ class SearchRequest(BaseModel):
 # helpers
 # --------------------------------------------------------------------------- #
 class Audit:
-    def __init__(self, path: Path | None):
+    """Append-only JSONL log, rotated once when it grows past a limit."""
+
+    def __init__(self, path: Path | None, max_bytes: int = 10_485_760):
         self.path = path
+        self.max_bytes = max_bytes
         self._lock = threading.Lock()
         if path:
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -98,8 +112,17 @@ class Audit:
         record = {"ts": time.strftime("%Y-%m-%dT%H:%M:%S%z"), **fields}
         line = json.dumps(record, ensure_ascii=False)
         with self._lock:
-            with self.path.open("a", encoding="utf-8") as fh:
-                fh.write(line + "\n")
+            try:
+                if self.path.exists() and self.path.stat().st_size > self.max_bytes:
+                    backup = self.path.with_suffix(self.path.suffix + ".1")
+                    os.replace(self.path, backup)
+            except OSError:
+                pass
+            try:
+                with self.path.open("a", encoding="utf-8") as fh:
+                    fh.write(line + "\n")
+            except OSError:
+                pass
 
 
 class Throttle:
@@ -131,35 +154,65 @@ class Throttle:
             self._state.pop(ip, None)
 
 
-def _client_ip(request: Request) -> str:
-    cf = request.headers.get("cf-connecting-ip")
-    if cf:
-        return cf
-    return request.client.host if request.client else "unknown"
-
-
 def create_app(config: Config) -> FastAPI:
-    audit = Audit(config.audit_log)
+    audit = Audit(config.audit_log, config.audit_max_bytes)
     throttle = Throttle()
-    semaphore = asyncio.Semaphore(config.max_concurrency)
     started_at = time.time()
 
+    # Exact concurrency accounting (a Semaphore cannot be inspected reliably).
+    running = 0
+    running_lock = asyncio.Lock()
+
     app = FastAPI(
-        title="folderbox",
+        title="folderhost",
         version=VERSION,
         description="A token-protected terminal and file API for exactly one folder.",
-        docs_url="/docs",
-        openapi_url="/openapi.json",
+        docs_url="/docs" if config.docs else None,
+        redoc_url=None,
+        openapi_url="/openapi.json" if config.docs else None,
     )
     app.state.config = config
 
+    # ------------------------------------------------------------------ guards
+    max_body = config.max_file_write * 4 // 3 + 65_536
+
+    @app.middleware("http")
+    async def reject_oversized_bodies(request: Request, call_next):
+        """Refuse a huge body before it is parsed into memory."""
+        raw = request.headers.get("content-length")
+        if raw and raw.isdigit() and int(raw) > max_body:
+            audit.log(ip=_peer(request), action="body_too_large",
+                      path=request.url.path, bytes=int(raw))
+            return JSONResponse(
+                {"detail": f"request body is {raw} bytes, limit is {max_body}"},
+                status_code=413,
+            )
+        return await call_next(request)
+
+    def _peer(request: Request) -> str:
+        """Address of the socket peer.  cloudflared connects from loopback."""
+        return request.client.host if request.client else "unknown"
+
+    def client_ip(request: Request) -> str:
+        """Real client IP, but only when the header can be trusted.
+
+        CF-Connecting-IP is set by cloudflared, which always connects from
+        loopback.  A client that reaches the port directly could send any value
+        it likes, so the header is ignored unless the peer is loopback (or the
+        operator opted in with FOLDERHOST_TRUST_PROXY=1).
+        """
+        forwarded = request.headers.get("cf-connecting-ip")
+        if forwarded and (config.trust_proxy or _peer(request) in LOOPBACK):
+            return forwarded.strip()[:64] or _peer(request)
+        return _peer(request)
+
     async def require_token(request: Request) -> str:
-        ip = _client_ip(request)
+        ip = client_ip(request)
         if not throttle.check(ip):
             raise HTTPException(429, "Too many failed attempts. Try again later.")
         presented = extract_token(
             request.headers.get("authorization"),
-            request.headers.get("x-folderbox-token"),
+            request.headers.get("x-folderhost-token"),
         )
         if not token_matches(config.token, presented):
             throttle.fail(ip)
@@ -167,7 +220,7 @@ def create_app(config: Config) -> FastAPI:
             raise HTTPException(
                 401,
                 "Invalid or missing token. Send 'Authorization: Bearer <token>' "
-                "or 'X-Folderbox-Token: <token>'.",
+                "or 'X-Folderhost-Token: <token>'.",
                 headers={"WWW-Authenticate": "Bearer"},
             )
         throttle.reset(ip)
@@ -180,9 +233,14 @@ def create_app(config: Config) -> FastAPI:
             raise HTTPException(403, str(exc)) from exc
 
     # ------------------------------------------------------------------ meta
+    @app.get("/")
+    async def index() -> dict[str, Any]:
+        return {"service": "folderhost", "version": VERSION,
+                "hint": "GET /healthz, then POST /exec with your token."}
+
     @app.get("/healthz")
     async def healthz() -> dict[str, Any]:
-        return {"ok": True, "service": "folderbox", "version": VERSION}
+        return {"ok": True, "service": "folderhost", "version": VERSION}
 
     @app.api_route("/info", methods=["GET", "POST"])
     async def info(ip: str = Depends(require_token)) -> dict[str, Any]:
@@ -196,13 +254,16 @@ def create_app(config: Config) -> FastAPI:
             "python": sys.version.split()[0],
             "cpu_count": os.cpu_count(),
             "disk": {"total": disk.total, "free": disk.free, "used": disk.used},
-            "sandbox": config.sandbox,
+            "sandbox": config.sandbox_resolved,
+            "isolated": config.isolated,
+            "sandbox_network": config.sandbox_net if config.isolated else True,
             "limits": {
                 "default_timeout": config.default_timeout,
                 "max_timeout": config.max_timeout,
                 "max_output_bytes": config.max_output,
                 "max_read_bytes": config.max_read,
                 "max_concurrency": config.max_concurrency,
+                "max_file_write_bytes": config.max_file_write,
             },
             "uptime_seconds": int(time.time() - started_at),
         }
@@ -218,28 +279,35 @@ def create_app(config: Config) -> FastAPI:
         timeout = body.timeout or config.default_timeout
         timeout = max(1, min(int(timeout), config.max_timeout))
 
-        if semaphore.locked():
-            raise HTTPException(
-                429, f"Server is busy ({config.max_concurrency} commands already running)."
-            )
+        async with running_lock:
+            if running >= config.max_concurrency:
+                raise HTTPException(
+                    429,
+                    f"Server is busy ({config.max_concurrency} commands already running).",
+                )
+            _bump(1)
 
-        async with semaphore:
+        try:
             try:
                 result = await asyncio.to_thread(
                     executor.run,
-                    body.cmd,
-                    cwd,
-                    config.root,
-                    timeout,
-                    config.max_output,
-                    config.shell,
-                    config.sandbox,
-                    body.env,
+                    cmd=body.cmd,
+                    cwd=cwd,
+                    root=config.root,
+                    timeout=timeout,
+                    max_output=config.max_output,
+                    shell=config.shell,
+                    sandbox=config.sandbox_resolved,
+                    env_extra=body.env,
+                    network=config.sandbox_net,
                 )
             except RuntimeError as exc:
                 raise HTTPException(500, str(exc)) from exc
             except ValueError as exc:
                 raise HTTPException(400, str(exc)) from exc
+        finally:
+            async with running_lock:
+                _bump(-1)
 
         audit.log(
             ip=ip, action="exec", cwd=relpath(config.root, cwd),
@@ -261,13 +329,18 @@ def create_app(config: Config) -> FastAPI:
     @app.post("/read")
     async def read_file(body: ReadRequest, ip: str = Depends(require_token)) -> dict[str, Any]:
         path = jail(body.path)
+        if path.is_dir():
+            raise HTTPException(400, f"is a directory: {body.path}")
         if not path.is_file():
             raise HTTPException(404, f"not a file: {body.path}")
         limit = min(body.max_bytes or config.max_read, config.max_read)
         size = path.stat().st_size
-        with path.open("rb") as fh:
-            fh.seek(min(body.offset, size))
-            data = fh.read(limit)
+        try:
+            with open_read(path) as fh:
+                fh.seek(min(body.offset, size))
+                data = fh.read(limit)
+        except OSError as exc:
+            raise HTTPException(400, f"cannot read {body.path}: {exc}") from exc
         payload: dict[str, Any] = {
             "path": relpath(config.root, path),
             "size": size,
@@ -287,6 +360,8 @@ def create_app(config: Config) -> FastAPI:
         path = jail(body.path)
         if path == config.root:
             raise HTTPException(400, "path must name a file, not the root folder")
+        if path.is_dir():
+            raise HTTPException(400, f"is a directory: {body.path}")
         if body.encoding == "base64":
             try:
                 data = base64.b64decode(body.content, validate=True)
@@ -302,8 +377,11 @@ def create_app(config: Config) -> FastAPI:
             path.parent.mkdir(parents=True, exist_ok=True)
         elif not path.parent.is_dir():
             raise HTTPException(404, f"parent directory does not exist: {path.parent}")
-        with path.open("ab" if body.append else "wb") as fh:
-            fh.write(data)
+        try:
+            with open_write(path, append=body.append) as fh:
+                fh.write(data)
+        except OSError as exc:
+            raise HTTPException(400, f"cannot write {body.path}: {exc}") from exc
         audit.log(ip=ip, action="write", path=relpath(config.root, path),
                   bytes=len(data), append=body.append)
         return {"path": relpath(config.root, path), "bytes_written": len(data),
@@ -316,7 +394,9 @@ def create_app(config: Config) -> FastAPI:
             raise HTTPException(404, f"not a directory: {body.path}")
         entries: list[dict[str, Any]] = []
         base_depth = len(base.parts)
-        for current, dirs, files in os.walk(base):
+        capped = False
+        # followlinks=False: a symlinked directory is listed, never entered.
+        for current, dirs, files in os.walk(base, followlinks=False):
             current_path = Path(current)
             if len(current_path.parts) - base_depth >= body.depth:
                 dirs[:] = []
@@ -327,9 +407,10 @@ def create_app(config: Config) -> FastAPI:
                 entries.append(_entry(current_path / name, True, config.root))
             for name in sorted(files):
                 entries.append(_entry(current_path / name, False, config.root))
-            if len(entries) >= MAX_LIST_ENTRIES:
+            if len(entries) >= min(MAX_LIST_ENTRIES, config.max_list_files):
+                capped = True
                 break
-        truncated = len(entries) >= MAX_LIST_ENTRIES
+        truncated = capped
         entries = entries[:MAX_LIST_ENTRIES]
         audit.log(ip=ip, action="list", path=relpath(config.root, base), entries=len(entries))
         return {"path": relpath(config.root, base), "count": len(entries),
@@ -351,6 +432,10 @@ def create_app(config: Config) -> FastAPI:
             raise HTTPException(404, f"source does not exist: {body.src}")
         if src == config.root:
             raise HTTPException(400, "cannot move the root folder")
+        if dst == src:
+            raise HTTPException(400, "src and dst are the same path")
+        if src.is_dir() and is_within(src, dst):
+            raise HTTPException(400, "cannot move a folder inside itself")
         if dst.exists() and not body.overwrite:
             raise HTTPException(409, f"destination exists: {body.dst}")
         dst.parent.mkdir(parents=True, exist_ok=True)
@@ -366,13 +451,32 @@ def create_app(config: Config) -> FastAPI:
     @app.post("/delete")
     async def delete(body: DeleteRequest, ip: str = Depends(require_token)) -> dict[str, Any]:
         if not config.allow_delete:
-            raise HTTPException(403, "delete is disabled (FOLDERBOX_ALLOW_DELETE=0)")
+            raise HTTPException(403, "delete is disabled (FOLDERHOST_ALLOW_DELETE=0)")
+
+        # A symlink is deleted as a link, never followed - even when its target
+        # is outside the jail.  The link's own parent must be inside.
+        try:
+            raw = Path(body.path)
+            link = raw if raw.is_absolute() else (config.root / raw)
+            if link.is_symlink() and is_within(config.root, link.parent.resolve()):
+                if link.resolve() == config.root:
+                    raise HTTPException(400, "refusing to delete the root folder")
+                link.unlink()
+                audit.log(ip=ip, action="delete", path=relpath(config.root, link),
+                          recursive=body.recursive, was_symlink=True)
+                return {"path": relpath(config.root, link), "deleted": True,
+                        "was_symlink": True}
+        except (OSError, RuntimeError, ValueError):
+            pass
+
         path = jail(body.path)
         if path == config.root:
             raise HTTPException(400, "refusing to delete the root folder")
         if not path.exists():
             raise HTTPException(404, f"does not exist: {body.path}")
-        if path.is_dir():
+        if path.is_dir() and path.is_symlink():
+            path.unlink()          # remove the link, never the tree it points at
+        elif path.is_dir():
             if not body.recursive:
                 try:
                     path.rmdir()
@@ -390,11 +494,11 @@ def create_app(config: Config) -> FastAPI:
 
     @app.post("/search")
     async def search(body: SearchRequest, ip: str = Depends(require_token)) -> dict[str, Any]:
+        import re
+
         base = jail(body.path)
         if not base.is_dir():
             raise HTTPException(404, f"not a directory: {body.path}")
-        import re
-
         flags = re.IGNORECASE if body.ignore_case else 0
         try:
             needle = re.compile(body.pattern if body.regex else re.escape(body.pattern), flags)
@@ -402,25 +506,126 @@ def create_app(config: Config) -> FastAPI:
             raise HTTPException(400, f"invalid pattern: {exc}") from exc
 
         hits: list[dict[str, Any]] = []
-        for path in base.rglob(body.glob):
-            if not path.is_file():
-                continue
-            try:
-                if path.stat().st_size > body.max_file_bytes:
-                    continue
-                text = path.read_text("utf-8", "replace")
-            except OSError:
-                continue
-            for lineno, line in enumerate(text.splitlines(), 1):
-                if needle.search(line):
-                    hits.append({"path": relpath(config.root, path), "line": lineno,
-                                 "text": line[:400]})
-                    if len(hits) >= body.max_results:
-                        break
-            if len(hits) >= body.max_results:
+        scanned = 0
+        skipped = 0
+        stopped_early = False
+        deadline = time.monotonic() + config.search_budget_s
+
+        # os.walk(followlinks=False) so a symlinked directory is never entered.
+        for current, dirs, files in os.walk(base, followlinks=False):
+            if time.monotonic() > deadline:
+                stopped_early = True
                 break
-        audit.log(ip=ip, action="search", pattern=body.pattern[:200], hits=len(hits))
-        return {"pattern": body.pattern, "count": len(hits), "hits": hits}
+            current_path = Path(current)
+            for name in files:
+                if not fnmatch.fnmatch(name, body.glob):
+                    continue
+                path = current_path / name
+                scanned += 1
+                if scanned > config.max_search_files:
+                    stopped_early = True
+                    break
+                try:
+                    resolved = path.resolve(strict=True)
+                except (OSError, RuntimeError):
+                    continue
+                # Belt and braces: never read a byte from outside the jail,
+                # even if a symlink slipped in somehow.
+                if not is_within(config.root, resolved):
+                    skipped += 1
+                    continue
+                try:
+                    if resolved.stat().st_size > body.max_file_bytes:
+                        continue
+                    with open_read(resolved) as fh:
+                        text = fh.read(body.max_file_bytes).decode("utf-8", "replace")
+                except OSError:
+                    continue
+                for lineno, line in enumerate(text.splitlines(), 1):
+                    if needle.search(line):
+                        hits.append({"path": relpath(config.root, resolved),
+                                     "line": lineno, "text": line[:400]})
+                        if len(hits) >= body.max_results:
+                            stopped_early = True
+                            break
+                if len(hits) >= body.max_results:
+                    break
+            if stopped_early:
+                break
+
+        audit.log(ip=ip, action="search", pattern=body.pattern[:200],
+                  hits=len(hits), skipped_outside=skipped)
+        return {"pattern": body.pattern, "count": len(hits), "hits": hits,
+                "scanned": scanned, "skipped_outside": skipped,
+                "truncated": stopped_early}
+
+    # ------------------------------------------------------------------ selftest
+    @app.api_route("/selftest", methods=["GET", "POST"])
+    async def selftest(ip: str = Depends(require_token)) -> dict[str, Any]:
+        """Prove, on this machine, whether commands are actually confined.
+
+        Two probes that need a file outside the jail:
+          * read a canary file the server drops in the host temp dir
+          * write a file into the host temp dir and check the host sees it
+        Both are decided by the host, not by the command's exit code, so a
+        permission error can never look like confinement.
+        """
+        import secrets as _secrets
+        import tempfile
+
+        host_tmp = Path(tempfile.gettempdir())
+        name = f"folderhost-probe-{_secrets.token_hex(6)}"
+        secret = host_tmp / f"{name}.secret"
+        marker = host_tmp / f"{name}.written"
+        checks: list[dict[str, Any]] = []
+        try:
+            secret.write_text("CANARY-CONTENT", encoding="utf-8")
+            read_probe = executor.run(
+                cmd=f"cat {secret}", cwd=config.root, root=config.root, timeout=15,
+                max_output=4096, sandbox=config.sandbox_resolved,
+                network=config.sandbox_net,
+            )
+            checks.append({
+                "probe": "read_outside",
+                "confined": "CANARY-CONTENT" not in read_probe.stdout,
+                "detail": f"cat {secret.name}",
+            })
+
+            write_probe = executor.run(
+                cmd=f"echo pwned > {marker}", cwd=config.root, root=config.root,
+                timeout=15, max_output=4096, sandbox=config.sandbox_resolved,
+                network=config.sandbox_net,
+            )
+            checks.append({
+                "probe": "write_outside",
+                "confined": not marker.exists(),
+                "detail": f"echo pwned > {marker.name} (exit {write_probe.exit_code})",
+            })
+        finally:
+            for path in (secret, marker):
+                try:
+                    path.unlink()
+                except OSError:
+                    pass
+
+        confined = all(check["confined"] for check in checks)
+        audit.log(ip=ip, action="selftest", sandbox=config.sandbox_resolved,
+                  confined=confined)
+        return {
+            "sandbox": config.sandbox_resolved,
+            "confined": confined,
+            "checks": checks,
+            "note": (
+                "Commands are confined to the folder." if confined else
+                "Commands can reach files outside the folder. Use bubblewrap "
+                "(Linux) or the Docker image if that is not what you want."
+            ),
+        }
+
+    # ------------------------------------------------------------------ misc
+    def _bump(delta: int) -> None:
+        nonlocal running
+        running += delta
 
     return app
 

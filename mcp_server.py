@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
-"""Optional: expose folderbox as a Model Context Protocol (stdio) server.
+"""Optional: expose folderhost as a Model Context Protocol (stdio) server.
 
 Lets MCP clients (Claude Desktop, Cursor, Continue, ...) use your PC through
-the folderbox API.  Zero dependencies - standard library only.
+the folderhost API.  Zero dependencies - standard library only.
 
 Add to your MCP client config, e.g. claude_desktop_config.json:
 
     {
       "mcpServers": {
-        "folderbox": {
+        "folderhost": {
           "command": "python",
-          "args": ["/path/to/folderbox/mcp_server.py"],
+          "args": ["/path/to/folderhost/mcp_server.py"],
           "env": {
-            "FOLDERBOX_URL": "https://your-tunnel.trycloudflare.com",
-            "FOLDERBOX_TOKEN": "your-token"
+            "FOLDERHOST_URL": "https://your-tunnel.trycloudflare.com",
+            "FOLDERHOST_TOKEN": "your-token"
           }
         }
       }
@@ -28,8 +28,8 @@ import sys
 import urllib.error
 import urllib.request
 
-URL = (os.environ.get("FOLDERBOX_URL") or "http://127.0.0.1:8787").rstrip("/")
-TOKEN = os.environ.get("FOLDERBOX_TOKEN") or ""
+URL = (os.environ.get("FOLDERHOST_URL") or "http://127.0.0.1:8787").rstrip("/")
+TOKEN = os.environ.get("FOLDERHOST_TOKEN") or ""
 PROTOCOL_VERSION = "2024-11-05"
 
 TOOLS = [
@@ -122,7 +122,7 @@ ROUTES = {
 
 def call_api(route: str, payload: dict) -> dict:
     if not TOKEN:
-        raise RuntimeError("FOLDERBOX_TOKEN is not set in this MCP server's environment")
+        raise RuntimeError("FOLDERHOST_TOKEN is not set in this MCP server's environment")
     data = json.dumps(payload).encode()
     req = urllib.request.Request(
         URL + route,
@@ -136,7 +136,7 @@ def call_api(route: str, payload: dict) -> dict:
             return json.loads(resp.read().decode())
     except urllib.error.HTTPError as exc:
         body = exc.read().decode("utf-8", "replace")
-        raise RuntimeError(f"HTTP {exc.code} from folderbox: {body}") from exc
+        raise RuntimeError(f"HTTP {exc.code} from folderhost: {body}") from exc
 
 
 def handle(msg: dict) -> dict | None:
@@ -147,7 +147,7 @@ def handle(msg: dict) -> dict | None:
         return _ok(msg_id, {
             "protocolVersion": PROTOCOL_VERSION,
             "capabilities": {"tools": {}},
-            "serverInfo": {"name": "folderbox", "version": "1.0.0"},
+            "serverInfo": {"name": "folderhost", "version": "1.0.0"},
         })
     if method in ("notifications/initialized", "initialized"):
         return None

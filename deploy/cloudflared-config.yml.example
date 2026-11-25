@@ -1,13 +1,13 @@
 # ~/.cloudflared/config.yml - a *named* tunnel (stable URL, needs a domain).
 #
 #   cloudflared tunnel login
-#   cloudflared tunnel create folderbox
-#   cloudflared tunnel route dns folderbox box.example.com
-#   cloudflared tunnel run folderbox
+#   cloudflared tunnel create folderhost
+#   cloudflared tunnel route dns folderhost box.example.com
+#   cloudflared tunnel run folderhost
 #
 # Then expose it as a service:  sudo cloudflared service install
 
-tunnel: folderbox
+tunnel: folderhost
 credentials-file: /home/YOUR_USER/.cloudflared/<TUNNEL-UUID>.json
 
 ingress:

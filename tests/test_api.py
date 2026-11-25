@@ -1,4 +1,4 @@
-"""Tests for the folderbox API.  Run with: pytest -q"""
+"""Tests for the folderhost API.  Run with: pytest -q"""
 
 from __future__ import annotations
 
@@ -8,8 +8,8 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from folderbox.api import create_app
-from folderbox.config import Config
+from folderhost.api import create_app
+from folderhost.config import Config
 
 TOKEN = "test-token-1234567890"
 

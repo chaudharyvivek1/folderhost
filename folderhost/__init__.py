@@ -1,4 +1,4 @@
-"""folderbox - a token-protected terminal and file API for exactly one folder."""
+"""folderhost - a token-protected terminal and file API for exactly one folder."""
 
 from .api import create_app
 from .config import VERSION, Config, ConfigError, generate_token, load_config

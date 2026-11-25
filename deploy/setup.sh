@@ -9,7 +9,7 @@ set -euo pipefail
 BOX="${1:-$HOME/box}"
 APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-echo "==> folderbox setup"
+echo "==> folderhost setup"
 echo "    app:  $APP_DIR"
 echo "    box:  $BOX"
 mkdir -p "$BOX"
@@ -19,16 +19,16 @@ python3 -m venv "$APP_DIR/.venv"
 "$APP_DIR/.venv/bin/pip" install -q --upgrade pip
 "$APP_DIR/.venv/bin/pip" install -q -r "$APP_DIR/requirements.txt"
 
-TOKEN="$("$APP_DIR/.venv/bin/python" -m folderbox token)"
+TOKEN="$("$APP_DIR/.venv/bin/python" -m folderhost token)"
 
 cat > "$APP_DIR/.env" <<EOF
-FOLDERBOX_ROOT=$BOX
-FOLDERBOX_TOKEN=$TOKEN
-FOLDERBOX_HOST=127.0.0.1
-FOLDERBOX_PORT=8787
-FOLDERBOX_SANDBOX=none
-FOLDERBOX_MAX_TIMEOUT=300
-FOLDERBOX_AUDIT_LOG=$BOX/.folderbox/audit.log
+FOLDERHOST_ROOT=$BOX
+FOLDERHOST_TOKEN=$TOKEN
+FOLDERHOST_HOST=127.0.0.1
+FOLDERHOST_PORT=8787
+FOLDERHOST_SANDBOX=none
+FOLDERHOST_MAX_TIMEOUT=300
+FOLDERHOST_AUDIT_LOG=$BOX/.folderhost/audit.log
 EOF
 chmod 600 "$APP_DIR/.env"
 echo "==> wrote $APP_DIR/.env (token: $TOKEN)"
@@ -49,9 +49,9 @@ fi
 echo
 echo "==> start the server:"
 echo "    set -a; . $APP_DIR/.env; set +a"
-echo "    $APP_DIR/.venv/bin/python -m folderbox serve"
+echo "    $APP_DIR/.venv/bin/python -m folderhost serve"
 echo
 echo "==> or install it as a service:"
-echo "    edit deploy/folderbox.service, then:"
-echo "    sudo cp deploy/folderbox.service /etc/systemd/system/folderbox@.service"
-echo "    sudo systemctl enable --now folderbox@\$(whoami)"
+echo "    edit deploy/folderhost.service, then:"
+echo "    sudo cp deploy/folderhost.service /etc/systemd/system/folderhost@.service"
+echo "    sudo systemctl enable --now folderhost@\$(whoami)"

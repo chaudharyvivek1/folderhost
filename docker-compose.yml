@@ -1,18 +1,18 @@
 # Strongest isolation: your folder is the only host path the container sees.
-#   FOLDERBOX_TOKEN=... docker compose up -d
+#   FOLDERHOST_TOKEN=... docker compose up -d
 # Then: cloudflared tunnel --url http://127.0.0.1:8787
 services:
-  folderbox:
+  folderhost:
     build: .
     restart: unless-stopped
     ports:
       - "127.0.0.1:8787:8787"
     environment:
-      FOLDERBOX_TOKEN: "${FOLDERBOX_TOKEN:?set FOLDERBOX_TOKEN in .env}"
-      FOLDERBOX_MAX_TIMEOUT: "300"
-      FOLDERBOX_AUDIT_LOG: "/box/.folderbox/audit.log"
+      FOLDERHOST_TOKEN: "${FOLDERHOST_TOKEN:?set FOLDERHOST_TOKEN in .env}"
+      FOLDERHOST_MAX_TIMEOUT: "300"
+      FOLDERHOST_AUDIT_LOG: "/box/.folderhost/audit.log"
     volumes:
-      - "${FOLDERBOX_ROOT:-./box}:/box"
+      - "${FOLDERHOST_ROOT:-./box}:/box"
     # The API gives arbitrary command execution on purpose, so give it its own
     # resources and no access to the host docker socket.
     mem_limit: 4g

@@ -1,4 +1,4 @@
-# folderbox on Windows (PowerShell)
+# folderhost on Windows (PowerShell)
 #
 #   .\deploy\start-windows.ps1 -Box "D:\work\box"
 #
@@ -23,14 +23,14 @@ if (-not (Test-Path ".venv")) {
 
 $envFile = Join-Path $AppDir ".env"
 if (-not (Test-Path $envFile)) {
-  $token = .\.venv\Scripts\python.exe -m folderbox token
+  $token = .\.venv\Scripts\python.exe -m folderhost token
   @(
-    "FOLDERBOX_ROOT=$Box"
-    "FOLDERBOX_TOKEN=$token"
-    "FOLDERBOX_HOST=127.0.0.1"
-    "FOLDERBOX_PORT=$Port"
-    "FOLDERBOX_MAX_TIMEOUT=300"
-    "FOLDERBOX_AUDIT_LOG=$Box\.folderbox\audit.log"
+    "FOLDERHOST_ROOT=$Box"
+    "FOLDERHOST_TOKEN=$token"
+    "FOLDERHOST_HOST=127.0.0.1"
+    "FOLDERHOST_PORT=$Port"
+    "FOLDERHOST_MAX_TIMEOUT=300"
+    "FOLDERHOST_AUDIT_LOG=$Box\.folderhost\audit.log"
   ) | Set-Content -Path $envFile -Encoding utf8
   Write-Host "Wrote $envFile - keep that token secret." -ForegroundColor Yellow
 }
@@ -52,4 +52,4 @@ Write-Host "Optional: run commands inside bubblewrap-style isolation is Linux on
 Write-Host "on Windows use the Docker option (see README) if you want a real jail." -ForegroundColor DarkGray
 Write-Host ""
 
-.\.venv\Scripts\python.exe -m folderbox serve
+.\.venv\Scripts\python.exe -m folderhost serve

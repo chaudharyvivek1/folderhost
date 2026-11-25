@@ -1,10 +1,10 @@
-# Plugging an AI into folderbox
+# Plugging an AI into folderhost
 
 You give the AI two things and nothing else:
 
 ```
 URL    https://your-tunnel.trycloudflare.com
-TOKEN  the value of FOLDERBOX_TOKEN
+TOKEN  the value of FOLDERHOST_TOKEN
 ```
 
 The token is the password. Anyone with both can run commands on that machine,
@@ -18,9 +18,9 @@ inside that folder.
 
 ```python
 import json, openai
-from examples.client import Folderbox
+from examples.client import Folderhost
 
-box = Folderbox(url="https://...", token="...")
+box = Folderhost(url="https://...", token="...")
 tools = json.load(open("ai-tools.json"))["tools"]
 
 route = {"run_command": box.run, "read_file": box.read, "write_file": box.write,
@@ -52,12 +52,12 @@ In the client's config file:
 ```json
 {
   "mcpServers": {
-    "folderbox": {
+    "folderhost": {
       "command": "python",
-      "args": ["/absolute/path/to/folderbox/mcp_server.py"],
+      "args": ["/absolute/path/to/folderhost/mcp_server.py"],
       "env": {
-        "FOLDERBOX_URL": "https://your-tunnel.trycloudflare.com",
-        "FOLDERBOX_TOKEN": "your-token"
+        "FOLDERHOST_URL": "https://your-tunnel.trycloudflare.com",
+        "FOLDERHOST_TOKEN": "your-token"
       }
     }
   }
@@ -83,7 +83,7 @@ curl -s $BOX/exec -H "Authorization: Bearer $TOKEN" \
 ## A system prompt that keeps the agent inside the box
 
 ```
-You have terminal access to one folder on my machine through the folderbox API.
+You have terminal access to one folder on my machine through the folderhost API.
 - Work only through run_command / read_file / write_file / list_files / search_files.
 - Every path is relative to the folder root. Never try absolute paths, `..`,
   or the parent directories; the server will refuse them.
@@ -97,11 +97,11 @@ You have terminal access to one folder on my machine through the folderbox API.
 
 | Limit | Default | Where |
 |---|---|---|
-| Per-command timeout | 60 s (max 300 s) | `FOLDERBOX_DEFAULT_TIMEOUT` / `FOLDERBOX_MAX_TIMEOUT` |
-| Output kept per stream | 256 KB | `FOLDERBOX_MAX_OUTPUT` |
-| File read | 2 MB | `FOLDERBOX_MAX_READ` |
-| File write | 8 MB | `FOLDERBOX_MAX_FILE_WRITE` |
-| Parallel commands | 2 | `FOLDERBOX_MAX_CONCURRENCY` |
+| Per-command timeout | 60 s (max 300 s) | `FOLDERHOST_DEFAULT_TIMEOUT` / `FOLDERHOST_MAX_TIMEOUT` |
+| Output kept per stream | 256 KB | `FOLDERHOST_MAX_OUTPUT` |
+| File read | 2 MB | `FOLDERHOST_MAX_READ` |
+| File write | 8 MB | `FOLDERHOST_MAX_FILE_WRITE` |
+| Parallel commands | 2 | `FOLDERHOST_MAX_CONCURRENCY` |
 
 For a single file bigger than 8 MB, write it in base64 chunks with
 `append: true`, or have the command download it itself.

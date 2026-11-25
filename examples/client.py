@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Minimal folderbox client - copy this into your agent.
+"""Minimal folderhost client - copy this into your agent.
 
-    export FOLDERBOX_URL=https://your-tunnel.trycloudflare.com
-    export FOLDERBOX_TOKEN=...
+    export FOLDERHOST_URL=https://your-tunnel.trycloudflare.com
+    export FOLDERHOST_TOKEN=...
     python examples/client.py "echo hello && ls"
 """
 
@@ -15,13 +15,13 @@ import urllib.error
 import urllib.request
 
 
-class Folderbox:
+class Folderhost:
     def __init__(self, url: str | None = None, token: str | None = None, timeout: int = 600):
-        self.url = (url or os.environ.get("FOLDERBOX_URL") or "http://127.0.0.1:8787").rstrip("/")
-        self.token = token or os.environ.get("FOLDERBOX_TOKEN") or ""
+        self.url = (url or os.environ.get("FOLDERHOST_URL") or "http://127.0.0.1:8787").rstrip("/")
+        self.token = token or os.environ.get("FOLDERHOST_TOKEN") or ""
         self.timeout = timeout
         if not self.token:
-            raise SystemExit("Set FOLDERBOX_TOKEN (or pass token=...)")
+            raise SystemExit("Set FOLDERHOST_TOKEN (or pass token=...)")
 
     def _post(self, route: str, payload: dict) -> dict:
         req = urllib.request.Request(
@@ -59,7 +59,7 @@ class Folderbox:
 
 
 if __name__ == "__main__":
-    box = Folderbox()
+    box = Folderhost()
     cmd = " ".join(sys.argv[1:]) or "pwd && ls -la"
     result = box.run(cmd)
     sys.stdout.write(result["stdout"])

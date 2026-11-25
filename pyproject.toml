@@ -3,7 +3,7 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "folderbox"
+name = "folderhost"
 version = "1.0.0"
 description = "A token-protected terminal and file API for exactly one folder, made to be reached through a cloudflared tunnel."
 readme = "README.md"
@@ -16,10 +16,10 @@ dependencies = [
 ]
 
 [project.scripts]
-folderbox = "folderbox.__main__:main"
+folderhost = "folderhost.__main__:main"
 
 [tool.setuptools]
-packages = ["folderbox"]
+packages = ["folderhost"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
