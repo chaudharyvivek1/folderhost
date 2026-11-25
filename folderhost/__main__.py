@@ -30,6 +30,7 @@ def _parser() -> argparse.ArgumentParser:
 
     sub.add_parser("up", help="start everything: server + Cloudflare tunnel, then print URL and password (recommended)")
     sub.add_parser("doctor", help="print a health report (no password) that is safe to paste")
+    sub.add_parser("rotate", help="write a new password into .env without printing it")
 
     serve = sub.add_parser("serve", help="start the HTTP API only (default command)")
     serve.add_argument("--root", help="the only folder the API may touch")
@@ -50,6 +51,10 @@ def main(argv: list[str] | None = None) -> int:
     if argv and argv[0] in {"up", "start"}:
         from .launcher import main as launcher_main
         return launcher_main(argv[1:])
+
+    if argv and argv[0] == "rotate":
+        from .launcher import rotate_token
+        return rotate_token(show="--show" in argv)
 
     if argv and argv[0] == "doctor":
         from .doctor import main as doctor_main

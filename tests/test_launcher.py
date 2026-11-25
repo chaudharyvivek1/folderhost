@@ -268,3 +268,44 @@ def test_resolve_cloudflared_finds_the_exe_inside_a_folder(tmp_path):
     exe.write_text("")
     path, note = launcher.resolve_cloudflared(str(tmp_path))
     assert path == str(exe) and note == ""
+
+
+# --------------------------------------------------------------------------- #
+# rotate: new password, written to .env, never printed
+# --------------------------------------------------------------------------- #
+def test_rotate_changes_the_password_and_keeps_the_rest(tmp_path, capsys):
+    path = tmp_path / ".env"
+    path.write_text(
+        "# my notes\n"
+        "FOLDERHOST_ROOT=D:\\Vivek\\box\n"
+        "FOLDERHOST_TOKEN=old-token-value-1234567890\n"
+        "FOLDERHOST_PORT=8787\n"
+    )
+    old = envfile.read(path)["FOLDERHOST_TOKEN"]
+
+    assert launcher.rotate_token(path) == 0
+    out = capsys.readouterr().out
+    values = envfile.read(path)
+
+    assert values["FOLDERHOST_TOKEN"] != old
+    assert len(values["FOLDERHOST_TOKEN"]) >= 32
+    assert values["FOLDERHOST_ROOT"] == "D:\\Vivek\\box"
+    assert values["FOLDERHOST_PORT"] == "8787"
+    assert "# my notes" in path.read_text()
+    # the secret must not appear in the output
+    assert values["FOLDERHOST_TOKEN"] not in out
+    assert "not shown" in out
+
+
+def test_rotate_show_prints_it_when_asked(tmp_path, capsys):
+    path = tmp_path / ".env"
+    path.write_text("FOLDERHOST_ROOT=/tmp/x\nFOLDERHOST_TOKEN=old-token-value-1234567890\n")
+    assert launcher.rotate_token(path, show=True) == 0
+    out = capsys.readouterr().out
+    assert envfile.read(path)["FOLDERHOST_TOKEN"] in out
+
+
+def test_rotate_creates_the_file_when_missing(tmp_path):
+    path = tmp_path / ".env"
+    assert launcher.rotate_token(path) == 0
+    assert envfile.read(path)["FOLDERHOST_TOKEN"]

@@ -330,6 +330,8 @@ def render_handover(url: str, token: str, root: str, sandbox: str,
         "  --- paste these two lines into your AI ---------------------------",
         f"  URL:   {url}",
         f"  Token: {token}",
+        "  (keep them out of chats and screenshots: this pair is the key)",
+        "  (.folderhost/ai-prompt.md already contains both, ready to paste)",
         "",
         "  --- run a command yourself (PowerShell) --------------------------",
         f'  curl.exe -sS "{url}/exec" -H "Authorization: Bearer {token}" '
@@ -504,6 +506,42 @@ def run(args: argparse.Namespace) -> int:
     return 0 if exec_ok else 1
 
 
+def rotate_token(env_path: Path = ENV_PATH, show: bool = False) -> int:
+    """Replace the password in .env without printing it.
+
+    The point is that nobody has to copy a secret through a terminal, a
+    screenshot or a chat window to change it.
+    """
+    values, created = ensure_env(env_path)
+    new = generate_token()
+    text = env_path.read_text(encoding="utf-8")
+    pattern = re.compile(r"(?m)^(\s*(?:export\s+)?FOLDERHOST_TOKEN\s*=).*$")
+    if pattern.search(text):
+        text = pattern.sub(lambda match: match.group(1) + new, text, count=1)
+    else:
+        text = text.rstrip("\n") + f"\nFOLDERHOST_TOKEN={new}\n"
+    env_path.write_text(text, encoding="utf-8")
+
+    if envfile.read(env_path).get("FOLDERHOST_TOKEN") != new:
+        print("  Could not update .env - check that the file is writable.", file=sys.stderr)
+        return 1
+
+    print(f"  new password written to {env_path}")
+    print(f"  {len(new)} characters, not shown. The old one stops working on restart.")
+    print("")
+    print("  restart the server:   Ctrl+C in the running window, then")
+    print("                        python -m folderhost up")
+    if show:
+        print("")
+        print(f"  FOLDERHOST_TOKEN={new}")
+    else:
+        print("")
+        print("  Need to see it?  python -m folderhost rotate --show")
+        print("  (better: hand over .folderhost/ai-prompt.md, which is rewritten")
+        print("   on every `up`, instead of pasting the token anywhere.)")
+    return 0
+
+
 def check(url: str, token: str) -> int:
     url = url.rstrip("/")
     print(f"  checking {url}")
@@ -540,7 +578,14 @@ def main(argv: list[str] | None = None) -> int:
                         help="path to cloudflared(.exe), or the folder holding it")
     parser.add_argument("--check", metavar="URL",
                         help="only test an existing URL with the token from .env")
+    parser.add_argument("--rotate", action="store_true",
+                        help="write a new password into .env (not printed) and exit")
+    parser.add_argument("--show", action="store_true",
+                        help="with --rotate: also print the new password")
     args = parser.parse_args(argv)
+
+    if args.rotate:
+        return rotate_token(ENV_PATH, show=args.show)
 
     if args.check:
         values, _ = ensure_env(ENV_PATH)

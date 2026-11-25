@@ -107,6 +107,18 @@ last audit entries - then prints a single block ending in either
 printed**, only its length, so the block is safe to paste into a chat or an
 issue.
 
+### Changing the password without ever seeing it
+
+```bash
+python -m folderhost rotate          # writes a new one into .env, prints only its length
+python -m folderhost rotate --show   # print it too, if you really need it
+```
+
+Then Ctrl+C the running window and `up` again. The old password stops working
+the moment the server restarts, and the public URL changes with it. There is no
+need to copy the secret through a terminal, a screenshot or a chat window to
+rotate it.
+
 ### The one file you edit
 
 `.env`, created for you on first run:
@@ -141,6 +153,7 @@ python -m folderhost up --port 9000            # different local port
 python -m folderhost up --check https://...    # test an existing URL with .env's token
 python -m folderhost serve                     # plain server, no tunnel (advanced)
 python -m folderhost doctor                    # health report, no password, safe to paste
+python -m folderhost rotate                    # new password in .env, never printed
 ```
 
 ### Windows notes
@@ -329,7 +342,7 @@ folderhost/
 ├── tests/
 │   ├── test_api.py       the happy paths, 20 tests
 │   ├── test_security.py  attack vectors, 100 tests
-│   └── test_launcher.py  .env, tunnel scrape, handover, doctor, cloudflared discovery, 23 tests
+│   └── test_launcher.py  .env, tunnel scrape, handover, doctor, cloudflared discovery, rotate, 26 tests
 ├── SECURITY.md         threat model + audit report
 ├── Dockerfile, docker-compose.yml
 └── docs/               API.md, AI-CLIENT.md
