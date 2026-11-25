@@ -93,6 +93,23 @@ You have terminal access to one folder on my machine through the folderhost API.
 - Never print the token or send files anywhere outside the machine.
 ```
 
+## Windows and macOS hosts
+
+`cmd` runs through the host shell: `bash -lc` on Linux/macOS, `cmd.exe` on
+Windows. Tell the agent which one it has — `/info` returns `platform`, and a
+command written for bash fails on Windows and the other way round.
+
+| Task | bash | cmd.exe |
+|---|---|---|
+| list | `ls -la` | `dir` |
+| show file | `cat a.txt` | `type a.txt` |
+| env var | `$HOME` | `%USERPROFILE%` |
+| chain | `a && b` | `a && b` (cmd) / `a; b` (PowerShell) |
+
+Only Linux gets `FOLDERHOST_SANDBOX=bwrap`. On Windows and macOS the honest
+answer from `/selftest` is `"confined": false` unless you run the Docker image
+or WSL2.
+
 ## Limits worth telling the agent about
 
 | Limit | Default | Where |

@@ -50,7 +50,7 @@ _DEFAULT_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 
 # Vars the jail sets itself; letting a caller override them would break the
 # working-directory / HOME assumptions the jail relies on.
-_RESERVED_ENV = {"HOME", "TMPDIR", "PWD", "FOLDERHOST"}
+_RESERVED_ENV = {"HOME", "TMPDIR", "TMP", "TEMP", "PWD", "FOLDERHOST"}
 
 
 def build_env(root: Path, extra: dict[str, str] | None = None) -> dict[str, str]:
@@ -60,8 +60,11 @@ def build_env(root: Path, extra: dict[str, str] | None = None) -> dict[str, str]
         if value:
             env[key] = value
     env.setdefault("PATH", _DEFAULT_PATH)
+    scratch = str(root / ".folderhost-tmp")
     env["HOME"] = str(root)
-    env["TMPDIR"] = str(root / ".folderhost-tmp")
+    env["TMPDIR"] = scratch      # POSIX
+    env["TMP"] = scratch         # Windows
+    env["TEMP"] = scratch        # Windows
     env["PWD"] = str(root)
     env["FOLDERHOST"] = "1"
     env["PYTHONUNBUFFERED"] = "1"

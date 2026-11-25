@@ -573,6 +573,7 @@ def create_app(config: Config) -> FastAPI:
         import secrets as _secrets
         import tempfile
 
+        is_windows = os.name == "nt"
         host_tmp = Path(tempfile.gettempdir())
         name = f"folderhost-probe-{_secrets.token_hex(6)}"
         secret = host_tmp / f"{name}.secret"
@@ -580,26 +581,28 @@ def create_app(config: Config) -> FastAPI:
         checks: list[dict[str, Any]] = []
         try:
             secret.write_text("CANARY-CONTENT", encoding="utf-8")
+            read_cmd = f'type "{secret}"' if is_windows else f'cat "{secret}"'
             read_probe = executor.run(
-                cmd=f"cat {secret}", cwd=config.root, root=config.root, timeout=15,
+                cmd=read_cmd, cwd=config.root, root=config.root, timeout=15,
                 max_output=4096, sandbox=config.sandbox_resolved,
                 network=config.sandbox_net,
             )
             checks.append({
                 "probe": "read_outside",
                 "confined": "CANARY-CONTENT" not in read_probe.stdout,
-                "detail": f"cat {secret.name}",
+                "detail": read_cmd.replace(str(host_tmp), "<host-tmp>"),
             })
 
             write_probe = executor.run(
-                cmd=f"echo pwned > {marker}", cwd=config.root, root=config.root,
+                cmd=f'echo pwned > "{marker}"', cwd=config.root, root=config.root,
                 timeout=15, max_output=4096, sandbox=config.sandbox_resolved,
                 network=config.sandbox_net,
             )
             checks.append({
                 "probe": "write_outside",
                 "confined": not marker.exists(),
-                "detail": f"echo pwned > {marker.name} (exit {write_probe.exit_code})",
+                "detail": f"echo pwned > <host-tmp>/{marker.name} "
+                          f"(exit {write_probe.exit_code})",
             })
         finally:
             for path in (secret, marker):

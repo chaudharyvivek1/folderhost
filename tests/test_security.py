@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 from pathlib import Path
 
 import pytest
@@ -17,6 +18,15 @@ from folderhost.config import Config
 
 TOKEN = "security-test-token-1234567890"
 OUTSIDE_SECRET = "TOP-SECRET-OUTSIDE-THE-JAIL"
+
+# Commands that behave identically under /bin/sh, cmd.exe and PowerShell, so the
+# suite passes on Windows as well as Linux and macOS.
+PY = f'"{sys.executable}"'
+
+
+def py(code: str) -> str:
+    return f'{PY} -c "{code}"'
+
 
 
 @pytest.fixture()
@@ -129,7 +139,7 @@ def test_nul_byte_in_path(client):
 
 def test_cwd_cannot_escape(client, outside):
     for cwd in ("..", "../outside", "/", "/etc", "/tmp", "../outside/deep"):
-        r = client.post("/exec", json={"cmd": "pwd && cat secret.txt", "cwd": cwd},
+        r = client.post("/exec", json={"cmd": py("print(1)"), "cwd": cwd},
                         headers=auth())
         assert r.status_code in (400, 403, 404), (cwd, r.text)
         assert OUTSIDE_SECRET not in r.text
@@ -290,7 +300,7 @@ def test_oversized_body_rejected(client):
 
 def test_env_cannot_override_jail_vars(client):
     for name in ("HOME", "TMPDIR", "PWD"):
-        r = client.post("/exec", json={"cmd": "echo $HOME",
+        r = client.post("/exec", json={"cmd": py("import os;print(os.environ.get('HOME',''))"),
                                        "env": {name: "/root"}}, headers=auth())
         assert r.status_code == 400, (name, r.text)
 
@@ -300,14 +310,15 @@ def test_empty_command_rejected(client):
 
 
 def test_timeout_is_clamped(client):
-    r = client.post("/exec", json={"cmd": "sleep 30", "timeout": 99999}, headers=auth())
+    r = client.post("/exec", json={"cmd": py("import time;time.sleep(30)"),
+                                   "timeout": 99999}, headers=auth())
     body = r.json()
     assert body["timed_out"] is True
     assert body["duration_ms"] < 32_000
 
 
 def test_output_cap(client):
-    body = client.post("/exec", json={"cmd": "seq 1 200000"}, headers=auth()).json()
+    body = client.post("/exec", json={"cmd": py("print('A'*200000)")}, headers=auth()).json()
     assert body["truncated"] is True
     assert len(body["stdout"]) <= 4096
 
@@ -316,7 +327,7 @@ def test_audit_log_written(client, jail, tmp_path):
     log = tmp_path / "audit.log"
     cfg = Config(root=jail, token=TOKEN, audit_log=log)
     c = TestClient(create_app(cfg))
-    c.post("/exec", json={"cmd": "echo audited"}, headers=auth())
+    c.post("/exec", json={"cmd": py("print('audited')")}, headers=auth())
     c.post("/exec", json={"cmd": "echo x"}, headers={"Authorization": "Bearer bad"})
     lines = [json.loads(line) for line in log.read_text().splitlines()]
     actions = [line["action"] for line in lines]

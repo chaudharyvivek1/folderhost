@@ -64,6 +64,19 @@ cd folderhost
 .\deploy\start-windows.ps1 -Box "D:\work\box"
 ```
 
+Windows notes:
+
+- PowerShell 5.1 does **not** support `&&`. Use `;` or run the commands one per
+  line.
+- Use `python -m pytest` and `python -m folderhost`, not the bare `pytest` /
+  `folderhost` scripts.
+- Commands sent to `/exec` run through **cmd.exe**, so a command is Windows
+  syntax (`dir`, `type`, `%VAR%`), not `bash`. The agent gets the platform in
+  `/info`, and `ai-tools.json` tells it to match the shell.
+- `bwrap` is Linux-only: on Windows `FOLDERHOST_SANDBOX=auto` resolves to
+  `none` and `/selftest` reports `"confined": false`. For a real jail use the
+  Docker compose file or run the server inside WSL2.
+
 ### Expose it
 
 ```bash
@@ -83,9 +96,18 @@ curl -s http://127.0.0.1:8787/exec \
   -d '{"cmd": "pwd && ls -la"}'
 ```
 
-Or run the test suite: `pip install -r requirements-dev.txt && pytest -q`
-(120 tests: 18 traversal shapes, symlink escapes in both directions, token
-spoofing, timeouts, output caps; one is skipped when bubblewrap is absent).
+Or run the test suite:
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest -q
+```
+
+120 tests: 18 traversal shapes, symlink escapes in both directions, token
+spoofing, timeouts, output caps; one is skipped when bubblewrap is absent.
+
+> Use `python -m pytest`, not bare `pytest` — on Windows the pytest script lands
+> in a Scripts directory that is often not on PATH.
 
 ## What you hand the AI
 

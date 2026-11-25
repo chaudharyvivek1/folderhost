@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import sys
 from pathlib import Path
 
 import pytest
@@ -12,6 +13,15 @@ from folderhost.api import create_app
 from folderhost.config import Config
 
 TOKEN = "test-token-1234567890"
+
+# Commands that behave identically under /bin/sh, cmd.exe and PowerShell, so the
+# suite passes on Windows as well as Linux and macOS.
+PY = f'"{sys.executable}"'
+
+
+def py(code: str) -> str:
+    return f'{PY} -c "{code}"'
+
 
 
 @pytest.fixture()
@@ -41,14 +51,14 @@ def test_healthz_needs_no_token(client):
 
 
 def test_exec_requires_token(client):
-    assert client.post("/exec", json={"cmd": "echo hi"}).status_code == 401
-    bad = client.post("/exec", json={"cmd": "echo hi"},
+    assert client.post("/exec", json={"cmd": py("print(1)")}).status_code == 401
+    bad = client.post("/exec", json={"cmd": py("print(1)")},
                       headers={"Authorization": "Bearer nope"})
     assert bad.status_code == 401
 
 
 def test_exec_runs_command(client):
-    r = client.post("/exec", json={"cmd": "echo hi"}, headers=auth())
+    r = client.post("/exec", json={"cmd": py("print('hi')")}, headers=auth())
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["exit_code"] == 0
@@ -56,12 +66,12 @@ def test_exec_runs_command(client):
 
 
 def test_exec_uses_root_as_cwd(client, root):
-    r = client.post("/exec", json={"cmd": "pwd"}, headers=auth())
+    r = client.post("/exec", json={"cmd": py("import os;print(os.getcwd())")}, headers=auth())
     assert Path(r.json()["stdout"].strip()).resolve() == root.resolve()
 
 
 def test_exec_reports_nonzero_exit(client):
-    r = client.post("/exec", json={"cmd": "exit 7"}, headers=auth())
+    r = client.post("/exec", json={"cmd": py("raise SystemExit(7)")}, headers=auth())
     assert r.json()["exit_code"] == 7
 
 
@@ -72,22 +82,23 @@ def test_exec_cwd_escape_blocked(client):
 
 
 def test_exec_timeout_kills_process(client):
-    r = client.post("/exec", json={"cmd": "sleep 30", "timeout": 1}, headers=auth())
+    r = client.post("/exec", json={"cmd": py("import time;time.sleep(30)"),
+                                   "timeout": 1}, headers=auth())
     body = r.json()
     assert body["timed_out"] is True
     assert body["duration_ms"] < 6000
 
 
 def test_exec_output_is_capped(client):
-    r = client.post("/exec", json={"cmd": "seq 1 200000"}, headers=auth())
+    r = client.post("/exec", json={"cmd": py("print('A'*200000)")}, headers=auth())
     body = r.json()
     assert body["truncated"] is True
     assert len(body["stdout"]) <= 4096
 
 
 def test_exec_env_extra(client):
-    r = client.post("/exec", json={"cmd": "echo $FOO", "env": {"FOO": "bar"}},
-                    headers=auth())
+    r = client.post("/exec", json={"cmd": py("import os;print(os.environ.get('FOO',''))"),
+                                   "env": {"FOO": "bar"}}, headers=auth())
     assert r.json()["stdout"].strip() == "bar"
 
 
