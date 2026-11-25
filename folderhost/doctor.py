@@ -22,7 +22,13 @@ from pathlib import Path
 
 from . import envfile
 from .config import VERSION
-from .launcher import ENV_PATH, PROJECT_DIR, check_confined, check_terminal, find_cloudflared
+from .launcher import (
+    ENV_PATH,
+    PROJECT_DIR,
+    check_confined,
+    check_terminal,
+    resolve_cloudflared,
+)
 
 MAX_LIST = 12
 MAX_LOG_LINES = 3
@@ -198,7 +204,7 @@ def build_report() -> tuple[str, bool]:
     lines.append("")
     lines.append("  CLOUDFLARE TUNNEL")
     configured = values.get("FOLDERHOST_CLOUDFLARED", "")
-    cloudflared = find_cloudflared(configured)
+    cloudflared, note = resolve_cloudflared(configured)
     if configured:
         row("configured", configured)
     if cloudflared:
@@ -211,10 +217,8 @@ def build_report() -> tuple[str, bool]:
             row("version", "could not run")
     else:
         row("cloudflared", "NOT FOUND")
-        if configured:
-            problems.append(
-                f"FOLDERHOST_CLOUDFLARED points at {configured} but no cloudflared was found there"
-            )
+        if note:
+            problems.append(note)
         else:
             problems.append(
                 "Install cloudflared (winget install --id Cloudflare.cloudflared), or "

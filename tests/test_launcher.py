@@ -233,3 +233,38 @@ def test_find_cloudflared_bad_path_falls_back_to_path_lookup(tmp_path):
 
     assert launcher.find_cloudflared(str(tmp_path / "missing")) in (
         None, shutil.which("cloudflared"))
+
+
+# --------------------------------------------------------------------------- #
+# the note that explains *why* cloudflared was not found
+# --------------------------------------------------------------------------- #
+def test_resolve_cloudflared_explains_an_empty_folder(tmp_path):
+    path, note = launcher.resolve_cloudflared(str(tmp_path))
+    assert path is None
+    assert "is a folder, but it holds no cloudflared* file" in note
+    assert "nothing" in note
+
+
+def test_resolve_cloudflared_lists_what_the_folder_actually_has(tmp_path):
+    (tmp_path / "cloudflared-windows-amd64.tgz").write_text("x")
+    (tmp_path / "notes.txt").write_text("x")
+    path, note = launcher.resolve_cloudflared(str(tmp_path))
+    assert path is None
+    assert "cloudflared-windows-amd64.tgz" in note
+    assert "notes.txt" in note
+
+
+def test_resolve_cloudflared_explains_a_missing_path(tmp_path):
+    (tmp_path / "cloudflared-windows-amd64.zip").write_text("x")
+    path, note = launcher.resolve_cloudflared(str(tmp_path / "cloudflared" / "cloudflared.exe"))
+    assert path is None
+    assert "does not exist" in note
+    # the nearest existing folder is listed, so the user sees what they do have
+    assert "cloudflared-windows-amd64.zip" in note
+
+
+def test_resolve_cloudflared_finds_the_exe_inside_a_folder(tmp_path):
+    exe = tmp_path / "cloudflared.exe"
+    exe.write_text("")
+    path, note = launcher.resolve_cloudflared(str(tmp_path))
+    assert path == str(exe) and note == ""

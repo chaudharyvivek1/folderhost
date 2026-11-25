@@ -163,9 +163,17 @@ python -m folderhost doctor                    # health report, no password, saf
   FOLDERHOST_CLOUDFLARED=D:\cloudflared\cloudflared.exe
   ```
 
-  A folder works too (`FOLDERHOST_CLOUDFLARED=D:\cloudflared`); the launcher
-  finds `cloudflared.exe`, `cloudflared`, or a downloaded
-  `cloudflared-windows-amd64.exe` inside it.
+  A folder works too, and is more forgiving:
+
+  ```ini
+  FOLDERHOST_CLOUDFLARED=D:\cloudflared
+  ```
+
+  The launcher looks inside it for `cloudflared.exe`, `cloudflared`, or a
+  downloaded `cloudflared-windows-amd64.exe` (archives like `.zip`/`.tgz` are
+  ignored). If the path is wrong it prints what the folder actually contains,
+  and `--cloudflared PATH` does the same for a single run without editing
+  `.env`.
 
 ### Prefer to do it by hand
 
@@ -321,7 +329,7 @@ folderhost/
 ├── tests/
 │   ├── test_api.py       the happy paths, 20 tests
 │   ├── test_security.py  attack vectors, 100 tests
-│   └── test_launcher.py  .env, tunnel scrape, handover, doctor, cloudflared discovery, 19 tests
+│   └── test_launcher.py  .env, tunnel scrape, handover, doctor, cloudflared discovery, 23 tests
 ├── SECURITY.md         threat model + audit report
 ├── Dockerfile, docker-compose.yml
 └── docs/               API.md, AI-CLIENT.md

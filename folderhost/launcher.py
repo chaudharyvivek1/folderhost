@@ -194,32 +194,52 @@ def check_confined(url: str, token: str) -> tuple[bool | None, str]:
 # --------------------------------------------------------------------------- #
 # cloudflared
 # --------------------------------------------------------------------------- #
-def find_cloudflared(configured: str | None = None) -> str | None:
-    """Locate cloudflared: explicit setting first, then PATH, then the usual spots.
+def resolve_cloudflared(configured: str | None = None) -> tuple[str | None, str]:
+    """Return (path_to_cloudflared, note).
 
-    ``configured`` comes from FOLDERHOST_CLOUDFLARED in .env and may be either
-    the .exe itself or the folder that contains it (D:\\cloudflared).
+    ``note`` is empty on success and says exactly what was wrong when the path
+    is None: "set in .env but not there", "the folder holds X and Y", and so on.
+    ``configured`` comes from FOLDERHOST_CLOUDFLARED and may be the .exe itself
+    or the folder containing it (D:\\cloudflared).
     """
-    for value in (configured, os.environ.get("FOLDERHOST_CLOUDFLARED")):
-        if not value:
-            continue
+    value = configured or os.environ.get("FOLDERHOST_CLOUDFLARED") or ""
+    if value:
         path = Path(str(value)).expanduser()
+        if path.is_file():
+            return str(path), ""
         if path.is_dir():
             for name in ("cloudflared.exe", "cloudflared",
                          "cloudflared-windows-amd64.exe"):
                 if (path / name).is_file():
-                    return str(path / name)
-            matches = sorted(path.glob("cloudflared*"))
-            for match in matches:
-                if match.is_file():
-                    return str(match)
-            continue
-        if path.is_file():
-            return str(path)
+                    return str(path / name), ""
+            # Only real executables: a downloaded cloudflared-windows-amd64.tgz
+            # or .zip must never be picked up and "run".
+            matches = [p for p in sorted(path.glob("cloudflared*"))
+                       if p.is_file() and p.suffix.lower() in ("", ".exe")]
+            if matches:
+                return str(matches[0]), ""
+            try:
+                listing = [p.name for p in sorted(path.iterdir())[:6]]
+            except OSError:
+                listing = []
+            inside = ", ".join(listing) if listing else "nothing"
+            return None, (f"FOLDERHOST_CLOUDFLARED={value} is a folder, but it "
+                          f"holds no cloudflared* file (it holds: {inside})")
+        # Walk up to the nearest folder that does exist, so the message can
+        # show what is actually there instead of just "no such file".
+        ancestor = path.parent
+        while not ancestor.exists() and ancestor != ancestor.parent:
+            ancestor = ancestor.parent
+        try:
+            near = [p.name for p in sorted(ancestor.iterdir())[:6]]
+        except OSError:
+            near = []
+        hint = f" - {ancestor} holds: {', '.join(near)}" if near else ""
+        return None, f"FOLDERHOST_CLOUDFLARED={value} does not exist{hint}"
 
     found = shutil.which("cloudflared")
     if found:
-        return found
+        return found, ""
     candidates = [
         Path.home() / "AppData/Local/Microsoft/WinGet/Links/cloudflared.exe",
         Path("C:/Program Files/cloudflared/cloudflared.exe"),
@@ -229,8 +249,14 @@ def find_cloudflared(configured: str | None = None) -> str | None:
     ]
     for candidate in candidates:
         if candidate.exists():
-            return str(candidate)
-    return None
+            return str(candidate), ""
+    # (falls through to the shared failure note below)
+    return None, "cloudflared is not on PATH and was not found in the usual places"
+
+
+def find_cloudflared(configured: str | None = None) -> str | None:
+    """Backwards-compatible wrapper around :func:`resolve_cloudflared`."""
+    return resolve_cloudflared(configured)[0]
 
 
 def _pump(stream, prefix: str, on_line=None) -> None:
@@ -416,14 +442,20 @@ def run(args: argparse.Namespace) -> int:
     elif url:
         print(f"  [2/3] using FOLDERHOST_PUBLIC_URL from .env: {url}")
     else:
-        cloudflared = find_cloudflared(values.get("FOLDERHOST_CLOUDFLARED"))
+        cloudflared, note = resolve_cloudflared(
+            args.cloudflared or values.get("FOLDERHOST_CLOUDFLARED"))
         if not cloudflared:
-            print("  [2/3] cloudflared was not found - local URL only\n")
-            print("        Already downloaded it somewhere? Put the path in .env:")
-            print("            FOLDERHOST_CLOUDFLARED=D:\\cloudflared\\cloudflared.exe")
-            print("        Or install it:  winget install --id Cloudflare.cloudflared")
-            print("        macOS:  brew install cloudflared")
-            print("        Linux:  https://developers.cloudflare.com/cloudflare-tunnel/\n")
+            print("  [2/3] no cloudflared - local URL only")
+            print("")
+            if note:
+                print(f"        {note}")
+                print("")
+            print("        Fix it either way:")
+            print("          1. install:  winget install --id Cloudflare.cloudflared")
+            print("          2. or point at the file you already have, in .env:")
+            print("             FOLDERHOST_CLOUDFLARED=D:\\cloudflared\\cloudflared.exe")
+            print("        Check the exact name first:  dir D:\\cloudflared")
+            print("")
             url = local
         else:
             print("  [2/3] starting cloudflared tunnel ...")
@@ -504,6 +536,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--port", type=int, help="override the local port")
     parser.add_argument("--log-level", default="warning",
                         help="server log level (default: warning, quiet)")
+    parser.add_argument("--cloudflared", metavar="PATH",
+                        help="path to cloudflared(.exe), or the folder holding it")
     parser.add_argument("--check", metavar="URL",
                         help="only test an existing URL with the token from .env")
     args = parser.parse_args(argv)
