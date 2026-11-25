@@ -156,6 +156,16 @@ python -m folderhost doctor                    # health report, no password, saf
 - No `cloudflared` yet? The launcher says so and prints
   `winget install --id Cloudflare.cloudflared`. Install it, open a new
   terminal, run `up` again.
+- Already downloaded `cloudflared.exe` into some folder (e.g. `D:\cloudflared`)?
+  You do not need PATH: add one line to `.env` and run `up` again:
+
+  ```ini
+  FOLDERHOST_CLOUDFLARED=D:\cloudflared\cloudflared.exe
+  ```
+
+  A folder works too (`FOLDERHOST_CLOUDFLARED=D:\cloudflared`); the launcher
+  finds `cloudflared.exe`, `cloudflared`, or a downloaded
+  `cloudflared-windows-amd64.exe` inside it.
 
 ### Prefer to do it by hand
 
@@ -311,7 +321,7 @@ folderhost/
 ├── tests/
 │   ├── test_api.py       the happy paths, 20 tests
 │   ├── test_security.py  attack vectors, 100 tests
-│   └── test_launcher.py  .env, tunnel scrape, handover, live launch, doctor, 15 tests
+│   └── test_launcher.py  .env, tunnel scrape, handover, doctor, cloudflared discovery, 19 tests
 ├── SECURITY.md         threat model + audit report
 ├── Dockerfile, docker-compose.yml
 └── docs/               API.md, AI-CLIENT.md

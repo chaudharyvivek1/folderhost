@@ -197,7 +197,10 @@ def build_report() -> tuple[str, bool]:
     # ---- tunnel ---------------------------------------------------------
     lines.append("")
     lines.append("  CLOUDFLARE TUNNEL")
-    cloudflared = find_cloudflared()
+    configured = values.get("FOLDERHOST_CLOUDFLARED", "")
+    cloudflared = find_cloudflared(configured)
+    if configured:
+        row("configured", configured)
     if cloudflared:
         row("cloudflared", cloudflared)
         try:
@@ -207,8 +210,16 @@ def build_report() -> tuple[str, bool]:
         except (OSError, subprocess.SubprocessError):
             row("version", "could not run")
     else:
-        row("cloudflared", "NOT INSTALLED")
-        problems.append("Install cloudflared:  winget install --id Cloudflare.cloudflared")
+        row("cloudflared", "NOT FOUND")
+        if configured:
+            problems.append(
+                f"FOLDERHOST_CLOUDFLARED points at {configured} but no cloudflared was found there"
+            )
+        else:
+            problems.append(
+                "Install cloudflared (winget install --id Cloudflare.cloudflared), or "
+                "point FOLDERHOST_CLOUDFLARED in .env at the .exe you already have"
+            )
 
     # ---- audit ----------------------------------------------------------
     lines.append("")

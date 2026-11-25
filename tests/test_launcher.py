@@ -205,3 +205,31 @@ def test_doctor_flags_a_missing_env(tmp_path, monkeypatch):
     assert ok is False
     assert "MISSING" in report
     assert "python -m folderhost up" in report
+
+
+# --------------------------------------------------------------------------- #
+# finding a cloudflared the user already downloaded (e.g. D:\cloudflared)
+# --------------------------------------------------------------------------- #
+def test_find_cloudflared_in_a_folder(tmp_path):
+    exe = tmp_path / "cloudflared.exe"
+    exe.write_text("")
+    assert launcher.find_cloudflared(str(tmp_path)) == str(exe)
+
+
+def test_find_cloudflared_with_the_downloaded_name(tmp_path):
+    exe = tmp_path / "cloudflared-windows-amd64.exe"
+    exe.write_text("")
+    assert launcher.find_cloudflared(str(tmp_path)) == str(exe)
+
+
+def test_find_cloudflared_explicit_file_path(tmp_path):
+    exe = tmp_path / "whatever.exe"
+    exe.write_text("")
+    assert launcher.find_cloudflared(str(exe)) == str(exe)
+
+
+def test_find_cloudflared_bad_path_falls_back_to_path_lookup(tmp_path):
+    import shutil
+
+    assert launcher.find_cloudflared(str(tmp_path / "missing")) in (
+        None, shutil.which("cloudflared"))

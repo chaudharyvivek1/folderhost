@@ -194,7 +194,29 @@ def check_confined(url: str, token: str) -> tuple[bool | None, str]:
 # --------------------------------------------------------------------------- #
 # cloudflared
 # --------------------------------------------------------------------------- #
-def find_cloudflared() -> str | None:
+def find_cloudflared(configured: str | None = None) -> str | None:
+    """Locate cloudflared: explicit setting first, then PATH, then the usual spots.
+
+    ``configured`` comes from FOLDERHOST_CLOUDFLARED in .env and may be either
+    the .exe itself or the folder that contains it (D:\\cloudflared).
+    """
+    for value in (configured, os.environ.get("FOLDERHOST_CLOUDFLARED")):
+        if not value:
+            continue
+        path = Path(str(value)).expanduser()
+        if path.is_dir():
+            for name in ("cloudflared.exe", "cloudflared",
+                         "cloudflared-windows-amd64.exe"):
+                if (path / name).is_file():
+                    return str(path / name)
+            matches = sorted(path.glob("cloudflared*"))
+            for match in matches:
+                if match.is_file():
+                    return str(match)
+            continue
+        if path.is_file():
+            return str(path)
+
     found = shutil.which("cloudflared")
     if found:
         return found
@@ -394,12 +416,14 @@ def run(args: argparse.Namespace) -> int:
     elif url:
         print(f"  [2/3] using FOLDERHOST_PUBLIC_URL from .env: {url}")
     else:
-        cloudflared = find_cloudflared()
+        cloudflared = find_cloudflared(values.get("FOLDERHOST_CLOUDFLARED"))
         if not cloudflared:
-            print("  [2/3] cloudflared is not installed - local URL only\n")
-            print("        Windows:  winget install --id Cloudflare.cloudflared")
-            print("        macOS:    brew install cloudflared")
-            print("        Linux:    see https://developers.cloudflare.com/cloudflare-tunnel/\n")
+            print("  [2/3] cloudflared was not found - local URL only\n")
+            print("        Already downloaded it somewhere? Put the path in .env:")
+            print("            FOLDERHOST_CLOUDFLARED=D:\\cloudflared\\cloudflared.exe")
+            print("        Or install it:  winget install --id Cloudflare.cloudflared")
+            print("        macOS:  brew install cloudflared")
+            print("        Linux:  https://developers.cloudflare.com/cloudflare-tunnel/\n")
             url = local
         else:
             print("  [2/3] starting cloudflared tunnel ...")
