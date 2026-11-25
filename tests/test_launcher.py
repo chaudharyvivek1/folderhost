@@ -388,3 +388,45 @@ def test_share_serves_a_clean_folder(tmp_path):
             assert b"hello from the test" in response.read()
     finally:
         launcher._stop(proc)
+
+
+# --------------------------------------------------------------------------- #
+# the live check: real 200, real 404, and an honest reason when it cannot reach
+# --------------------------------------------------------------------------- #
+def test_http_status_reports_200_from_a_real_server(tmp_path):
+    (tmp_path / "index.html").write_text("<h1>ok</h1>")
+    port = 8921
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "http.server", str(port), "--directory", str(tmp_path)],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    try:
+        assert launcher._wait_port(port, 20)
+        status, size, reason = launcher._http_status(
+            f"http://127.0.0.1:{port}/", timeout=10, settle=0)
+        assert status == 200 and size > 0 and reason == ""
+    finally:
+        launcher._stop(proc)
+
+
+def test_http_status_reports_404_as_a_status_not_a_failure(tmp_path):
+    (tmp_path / "index.html").write_text("x")
+    port = 8922
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "http.server", str(port), "--directory", str(tmp_path)],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    try:
+        assert launcher._wait_port(port, 20)
+        status, size, reason = launcher._http_status(
+            f"http://127.0.0.1:{port}/missing.html", timeout=10, settle=0)
+        assert status == 404 and reason == ""
+    finally:
+        launcher._stop(proc)
+
+
+def test_http_status_explains_an_unreachable_host():
+    status, size, reason = launcher._http_status(
+        "http://127.0.0.1:9/", timeout=2, settle=0)
+    assert status is None and size == 0
+    assert reason and reason != "no response"      # a real error string, not a shrug

@@ -38,6 +38,12 @@ STATE_DIR = PROJECT_DIR / ".folderhost"
 
 TUNNEL_URL = re.compile(r"https://[A-Za-z0-9][A-Za-z0-9-]*\.trycloudflare\.com")
 
+# A brand-new trycloudflare hostname is not resolvable for the first few
+# seconds. Querying it immediately can also poison the local resolver cache
+# with an NXDOMAIN, so the checker waits a moment before the first attempt.
+TUNNEL_SETTLE_SECONDS = 4.0
+USER_AGENT = "folderhost-check/1.1 (+https://github.com/chaudharyvivek1/folderhost)"
+
 ENV_TEMPLATE = """\
 # =========================================================================
 #  folderhost settings  --  this is the only file you need to edit.
@@ -133,7 +139,7 @@ def ensure_env(path: Path = ENV_PATH, root: str | None = None,
 def http_json(base: str, token: str, route: str, payload: dict | None = None,
               method: str = "POST", timeout: int = 30) -> dict:
     data = None
-    headers = {"Authorization": f"Bearer {token}"}
+    headers = {"Authorization": f"Bearer {token}", "User-Agent": USER_AGENT}
     if payload is not None:
         data = json.dumps(payload).encode()
         headers["Content-Type"] = "application/json"
@@ -149,7 +155,8 @@ def wait_health(base: str, token: str = "", timeout: float = 30.0) -> bool:
     url = base.rstrip("/") + "/healthz"
     while time.time() < deadline:
         try:
-            with urllib.request.urlopen(url, timeout=5) as response:
+            request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+            with urllib.request.urlopen(request, timeout=5) as response:
                 if response.status == 200:
                     return True
         except (urllib.error.URLError, OSError):
@@ -158,8 +165,15 @@ def wait_health(base: str, token: str = "", timeout: float = 30.0) -> bool:
     return False
 
 
-def wait_public(url: str, token: str, timeout: float = 60.0) -> bool:
-    """A fresh trycloudflare hostname needs a few seconds to resolve."""
+def wait_public(url: str, token: str, timeout: float = 60.0,
+                settle: float = TUNNEL_SETTLE_SECONDS) -> bool:
+    """A fresh trycloudflare hostname needs a few seconds to resolve.
+
+    Waiting before the first query matters: asking immediately can cache an
+    NXDOMAIN locally, and then every retry fails for the cache TTL.
+    """
+    if settle:
+        time.sleep(settle)
     deadline = time.time() + timeout
     while time.time() < deadline:
         try:
@@ -560,19 +574,31 @@ def _wait_port(port: int, timeout: float = 20.0) -> bool:
     return False
 
 
-def _http_status(url: str, timeout: float = 20.0) -> tuple[int | None, int]:
-    """(status, bytes) for a plain GET, retried while the tunnel warms up."""
+def _http_status(url: str, timeout: float = 45.0,
+                 settle: float = TUNNEL_SETTLE_SECONDS) -> tuple[int | None, int, str]:
+    """(status, bytes, reason) for a plain GET.
+
+    ``settle`` exists because a fresh trycloudflare hostname needs a few
+    seconds before DNS answers; asking too early can cache an NXDOMAIN locally
+    and make every later attempt fail too.
+    """
+    if settle:
+        time.sleep(settle)
     deadline = time.time() + timeout
+    reason = "no response"
     while time.time() < deadline:
         try:
-            with urllib.request.urlopen(url, timeout=8) as response:
-                body = response.read(4096)
-                return response.status, len(body)
+            request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+            with urllib.request.urlopen(request, timeout=8) as response:
+                return response.status, len(response.read(4096)), ""
         except urllib.error.HTTPError as exc:
-            return exc.code, 0
-        except (urllib.error.URLError, OSError):
-            time.sleep(1.5)
-    return None, 0
+            return exc.code, 0, ""
+        except urllib.error.URLError as exc:
+            reason = str(getattr(exc, "reason", exc)) or exc.__class__.__name__
+        except OSError as exc:
+            reason = str(exc) or exc.__class__.__name__
+        time.sleep(2.0)
+    return None, 0, reason
 
 
 def share(folder: str, port: int = 8000, cloudflared_path: str | None = None,
@@ -621,7 +647,8 @@ def share(folder: str, port: int = 8000, cloudflared_path: str | None = None,
         if not url:
             print("  cloudflared did not give a URL.", file=sys.stderr)
             return 1
-        status, size = _http_status(url)
+        print("  checking the public URL ...")
+        status, size, reason = _http_status(url)
 
         print()
         print(_line())
@@ -629,8 +656,12 @@ def share(folder: str, port: int = 8000, cloudflared_path: str | None = None,
         print(_line())
         print(f"  URL        {url}")
         print(f"  folder     {root}")
-        print(f"  check      {status if status else 'no answer'} "
-              f"({size} bytes on the first GET)")
+        if status:
+            print(f"  check      HTTP {status}, {size} bytes on the first GET")
+        else:
+            print(f"  check      could not reach it from here ({reason})")
+            print("             the tunnel IS up - open the URL in a browser;")
+            print("             DNS often needs another few seconds")
         print("")
         print("  NO PASSWORD. Anyone with that link can read every file in")
         print("  that folder until you press Ctrl+C.")
