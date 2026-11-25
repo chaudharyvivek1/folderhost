@@ -170,3 +170,38 @@ def test_launcher_end_to_end_local(tmp_path):
         assert info["root"] == str(box.resolve())
     finally:
         launcher._stop(proc)
+
+
+# --------------------------------------------------------------------------- #
+# doctor: the report must be useful and must never contain the password
+# --------------------------------------------------------------------------- #
+def test_doctor_report_never_leaks_the_token(tmp_path, monkeypatch):
+    from folderhost import doctor
+
+    env_path = tmp_path / ".env"
+    secret = "SUPER-SECRET-TOKEN-value-1234567890"
+    env_path.write_text(
+        f"FOLDERHOST_ROOT={tmp_path / 'box'}\n"
+        f"FOLDERHOST_TOKEN={secret}\n"
+        "FOLDERHOST_PORT=8799\n"
+    )
+    (tmp_path / "box").mkdir()
+    (tmp_path / "box" / "hello.txt").write_text("hi")
+    monkeypatch.setattr(doctor, "ENV_PATH", env_path)
+
+    report, ok = doctor.build_report()
+    assert secret not in report
+    assert f"set, {len(secret)} characters (not shown)" in report
+    assert "hello.txt" in report
+    assert "CLOSED" in report          # nothing is listening on 8799
+    assert not ok
+
+
+def test_doctor_flags_a_missing_env(tmp_path, monkeypatch):
+    from folderhost import doctor
+
+    monkeypatch.setattr(doctor, "ENV_PATH", tmp_path / "nope.env")
+    report, ok = doctor.build_report()
+    assert ok is False
+    assert "MISSING" in report
+    assert "python -m folderhost up" in report

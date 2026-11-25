@@ -94,6 +94,19 @@ What you get:
 shell on your machine → output back. If it says `FAILED`, nothing is handed
 over; the `[server]` and `[tunnel]` lines above say why.
 
+### Something wrong? One command, one paste
+
+```bash
+python -m folderhost doctor
+```
+
+It checks the `.env`, the folder (exists, writable, what is in it), the running
+server (port, `/healthz`, `/info`, a live terminal test), `cloudflared`, and the
+last audit entries - then prints a single block ending in either
+`ALL CHECKS PASSED` or a numbered list of what to fix. **The password is never
+printed**, only its length, so the block is safe to paste into a chat or an
+issue.
+
 ### The one file you edit
 
 `.env`, created for you on first run:
@@ -127,6 +140,7 @@ python -m folderhost up --root D:\Vivek\box    # pick the folder once, saved to 
 python -m folderhost up --port 9000            # different local port
 python -m folderhost up --check https://...    # test an existing URL with .env's token
 python -m folderhost serve                     # plain server, no tunnel (advanced)
+python -m folderhost doctor                    # health report, no password, safe to paste
 ```
 
 ### Windows notes
@@ -285,6 +299,7 @@ folderhost/
 │   ├── executor.py     process runner: timeout, output cap, bwrap
 │   ├── config.py       env/flag configuration
 │   ├── launcher.py     `up`: .env + server + tunnel + handover + live test
+│   ├── doctor.py       `doctor`: redacted health report, safe to paste
 │   ├── envfile.py      tiny .env reader/writer
 │   └── __main__.py     CLI
 ├── start.cmd            double-click launcher (Windows)
@@ -296,7 +311,7 @@ folderhost/
 ├── tests/
 │   ├── test_api.py       the happy paths, 20 tests
 │   ├── test_security.py  attack vectors, 100 tests
-│   └── test_launcher.py  .env, tunnel scrape, handover, live launch, 13 tests
+│   └── test_launcher.py  .env, tunnel scrape, handover, live launch, doctor, 15 tests
 ├── SECURITY.md         threat model + audit report
 ├── Dockerfile, docker-compose.yml
 └── docs/               API.md, AI-CLIENT.md
