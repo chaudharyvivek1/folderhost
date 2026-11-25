@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "folderbox"
+version = "1.0.0"
+description = "A token-protected terminal and file API for exactly one folder, made to be reached through a cloudflared tunnel."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+dependencies = [
+  "fastapi>=0.110",
+  "uvicorn[standard]>=0.29",
+  "pydantic>=2.6",
+]
+
+[project.scripts]
+folderbox = "folderbox.__main__:main"
+
+[tool.setuptools]
+packages = ["folderbox"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

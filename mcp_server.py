@@ -1,0 +1,201 @@
+#!/usr/bin/env python3
+"""Optional: expose folderbox as a Model Context Protocol (stdio) server.
+
+Lets MCP clients (Claude Desktop, Cursor, Continue, ...) use your PC through
+the folderbox API.  Zero dependencies - standard library only.
+
+Add to your MCP client config, e.g. claude_desktop_config.json:
+
+    {
+      "mcpServers": {
+        "folderbox": {
+          "command": "python",
+          "args": ["/path/to/folderbox/mcp_server.py"],
+          "env": {
+            "FOLDERBOX_URL": "https://your-tunnel.trycloudflare.com",
+            "FOLDERBOX_TOKEN": "your-token"
+          }
+        }
+      }
+    }
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+
+URL = (os.environ.get("FOLDERBOX_URL") or "http://127.0.0.1:8787").rstrip("/")
+TOKEN = os.environ.get("FOLDERBOX_TOKEN") or ""
+PROTOCOL_VERSION = "2024-11-05"
+
+TOOLS = [
+    {
+        "name": "run_command",
+        "description": (
+            "Run a shell command on the user's machine, inside the shared folder. "
+            "Use it to run tests, build, install packages, start scripts. "
+            "Returns exit_code, stdout and stderr."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "cmd": {"type": "string", "description": "Shell command line."},
+                "cwd": {"type": "string", "description": "Working dir, relative to the folder."},
+                "timeout": {"type": "integer", "description": "Seconds (server clamps it)."},
+            },
+            "required": ["cmd"],
+        },
+    },
+    {
+        "name": "read_file",
+        "description": "Read a text file inside the shared folder.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string"},
+                "offset": {"type": "integer"},
+                "max_bytes": {"type": "integer"},
+            },
+            "required": ["path"],
+        },
+    },
+    {
+        "name": "write_file",
+        "description": "Create or overwrite a file inside the shared folder.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string"},
+                "content": {"type": "string"},
+                "append": {"type": "boolean"},
+            },
+            "required": ["path", "content"],
+        },
+    },
+    {
+        "name": "list_files",
+        "description": "List files and directories inside the shared folder.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string"},
+                "depth": {"type": "integer", "description": "1-8, default 1"},
+            },
+            "required": [],
+        },
+    },
+    {
+        "name": "search_files",
+        "description": "Search file contents inside the shared folder (grep-like).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "pattern": {"type": "string"},
+                "path": {"type": "string"},
+                "glob": {"type": "string"},
+                "regex": {"type": "boolean"},
+                "max_results": {"type": "integer"},
+            },
+            "required": ["pattern"],
+        },
+    },
+    {
+        "name": "server_info",
+        "description": "CPU, disk, platform and limits of the machine serving the folder.",
+        "inputSchema": {"type": "object", "properties": {}, "required": []},
+    },
+]
+
+ROUTES = {
+    "run_command": "/exec",
+    "read_file": "/read",
+    "write_file": "/write",
+    "list_files": "/list",
+    "search_files": "/search",
+    "server_info": "/info",
+}
+
+
+def call_api(route: str, payload: dict) -> dict:
+    if not TOKEN:
+        raise RuntimeError("FOLDERBOX_TOKEN is not set in this MCP server's environment")
+    data = json.dumps(payload).encode()
+    req = urllib.request.Request(
+        URL + route,
+        data=data,
+        method="POST",
+        headers={"Content-Type": "application/json",
+                 "Authorization": f"Bearer {TOKEN}"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=600) as resp:
+            return json.loads(resp.read().decode())
+    except urllib.error.HTTPError as exc:
+        body = exc.read().decode("utf-8", "replace")
+        raise RuntimeError(f"HTTP {exc.code} from folderbox: {body}") from exc
+
+
+def handle(msg: dict) -> dict | None:
+    method = msg.get("method")
+    msg_id = msg.get("id")
+
+    if method == "initialize":
+        return _ok(msg_id, {
+            "protocolVersion": PROTOCOL_VERSION,
+            "capabilities": {"tools": {}},
+            "serverInfo": {"name": "folderbox", "version": "1.0.0"},
+        })
+    if method in ("notifications/initialized", "initialized"):
+        return None
+    if method == "ping":
+        return _ok(msg_id, {})
+    if method == "tools/list":
+        return _ok(msg_id, {"tools": TOOLS})
+    if method == "tools/call":
+        params = msg.get("params") or {}
+        name = params.get("name")
+        args = params.get("arguments") or {}
+        route = ROUTES.get(name)
+        if not route:
+            return _err(msg_id, -32602, f"unknown tool: {name}")
+        try:
+            result = call_api(route, args)
+        except Exception as exc:  # noqa: BLE001
+            return _ok(msg_id, {"content": [{"type": "text", "text": f"Error: {exc}"}],
+                                "isError": True})
+        return _ok(msg_id, {"content": [{"type": "text", "text": json.dumps(result, indent=2)}]})
+    if msg_id is None:
+        return None
+    return _err(msg_id, -32601, f"method not found: {method}")
+
+
+def _ok(msg_id, result):
+    return {"jsonrpc": "2.0", "id": msg_id, "result": result}
+
+
+def _err(msg_id, code, message):
+    return {"jsonrpc": "2.0", "id": msg_id, "error": {"code": code, "message": message}}
+
+
+def main() -> int:
+    for line in sys.stdin:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            msg = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        response = handle(msg)
+        if response is not None:
+            sys.stdout.write(json.dumps(response) + "\n")
+            sys.stdout.flush()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

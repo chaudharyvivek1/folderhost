@@ -1,0 +1,107 @@
+# Plugging an AI into folderbox
+
+You give the AI two things and nothing else:
+
+```
+URL    https://your-tunnel.trycloudflare.com
+TOKEN  the value of FOLDERBOX_TOKEN
+```
+
+The token is the password. Anyone with both can run commands on that machine,
+inside that folder.
+
+---
+
+## 1. Give it the tools (OpenAI / compatible function calling)
+
+`ai-tools.json` in the repo root is ready to paste into the `tools` array:
+
+```python
+import json, openai
+from examples.client import Folderbox
+
+box = Folderbox(url="https://...", token="...")
+tools = json.load(open("ai-tools.json"))["tools"]
+
+route = {"run_command": box.run, "read_file": box.read, "write_file": box.write,
+         "list_files": box.ls, "search_files": box.grep, "server_info": box.info}
+
+client = openai.OpenAI()
+messages = [{"role": "user", "content": "run the tests and fix what fails"}]
+while True:
+    reply = client.chat.completions.create(
+        model="gpt-4o", messages=messages, tools=tools).choices[0].message
+    messages.append(reply)
+    if not reply.tool_calls:
+        print(reply.content); break
+    for call in reply.tool_calls:
+        args = json.loads(call.function.arguments or "{}")
+        try:
+            result = route[call.function.name](**args)
+        except Exception as exc:
+            result = {"error": str(exc)}
+        messages.append({"role": "tool", "tool_call_id": call.id,
+                         "content": json.dumps(result)[:100_000]})
+```
+
+## 2. Or use MCP (Claude Desktop, Cursor, Continue, ...)
+
+`mcp_server.py` speaks MCP over stdio and forwards to the HTTP API.
+In the client's config file:
+
+```json
+{
+  "mcpServers": {
+    "folderbox": {
+      "command": "python",
+      "args": ["/absolute/path/to/folderbox/mcp_server.py"],
+      "env": {
+        "FOLDERBOX_URL": "https://your-tunnel.trycloudflare.com",
+        "FOLDERBOX_TOKEN": "your-token"
+      }
+    }
+  }
+}
+```
+
+It exposes `run_command`, `read_file`, `write_file`, `list_files`,
+`search_files` and `server_info`.
+
+## 3. Or just curl
+
+```bash
+export BOX=https://your-tunnel.trycloudflare.com
+export TOKEN=your-token
+
+curl -s $BOX/exec -H "Authorization: Bearer $TOKEN" \
+     -H 'Content-Type: application/json' \
+     -d '{"cmd": "pytest -q"}'
+```
+
+---
+
+## A system prompt that keeps the agent inside the box
+
+```
+You have terminal access to one folder on my machine through the folderbox API.
+- Work only through run_command / read_file / write_file / list_files / search_files.
+- Every path is relative to the folder root. Never try absolute paths, `..`,
+  or the parent directories; the server will refuse them.
+- Read before you write: list_files, then read_file, then change things.
+- Run tests after every change and paste the failing output.
+- Long jobs: pass a timeout and expect at most a few minutes per command.
+- Never print the token or send files anywhere outside the machine.
+```
+
+## Limits worth telling the agent about
+
+| Limit | Default | Where |
+|---|---|---|
+| Per-command timeout | 60 s (max 300 s) | `FOLDERBOX_DEFAULT_TIMEOUT` / `FOLDERBOX_MAX_TIMEOUT` |
+| Output kept per stream | 256 KB | `FOLDERBOX_MAX_OUTPUT` |
+| File read | 2 MB | `FOLDERBOX_MAX_READ` |
+| File write | 8 MB | `FOLDERBOX_MAX_FILE_WRITE` |
+| Parallel commands | 2 | `FOLDERBOX_MAX_CONCURRENCY` |
+
+For a single file bigger than 8 MB, write it in base64 chunks with
+`append: true`, or have the command download it itself.

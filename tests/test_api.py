@@ -1,0 +1,171 @@
+"""Tests for the folderbox API.  Run with: pytest -q"""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from folderbox.api import create_app
+from folderbox.config import Config
+
+TOKEN = "test-token-1234567890"
+
+
+@pytest.fixture()
+def root(tmp_path: Path) -> Path:
+    jail = tmp_path / "box"
+    jail.mkdir()
+    (jail / "hello.txt").write_text("hello world\n")
+    (jail / "sub").mkdir()
+    (jail / "sub" / "nested.txt").write_text("needle in here\n")
+    (tmp_path / "secret.txt").write_text("do not read me\n")
+    return jail
+
+
+@pytest.fixture()
+def client(root: Path) -> TestClient:
+    cfg = Config(root=root, token=TOKEN, max_output=4096, default_timeout=10,
+                 max_timeout=30, max_concurrency=2)
+    return TestClient(create_app(cfg))
+
+
+def auth() -> dict[str, str]:
+    return {"Authorization": f"Bearer {TOKEN}"}
+
+
+def test_healthz_needs_no_token(client):
+    assert client.get("/healthz").json()["ok"] is True
+
+
+def test_exec_requires_token(client):
+    assert client.post("/exec", json={"cmd": "echo hi"}).status_code == 401
+    bad = client.post("/exec", json={"cmd": "echo hi"},
+                      headers={"Authorization": "Bearer nope"})
+    assert bad.status_code == 401
+
+
+def test_exec_runs_command(client):
+    r = client.post("/exec", json={"cmd": "echo hi"}, headers=auth())
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["exit_code"] == 0
+    assert body["stdout"].strip() == "hi"
+
+
+def test_exec_uses_root_as_cwd(client, root):
+    r = client.post("/exec", json={"cmd": "pwd"}, headers=auth())
+    assert Path(r.json()["stdout"].strip()).resolve() == root.resolve()
+
+
+def test_exec_reports_nonzero_exit(client):
+    r = client.post("/exec", json={"cmd": "exit 7"}, headers=auth())
+    assert r.json()["exit_code"] == 7
+
+
+def test_exec_cwd_escape_blocked(client):
+    for cwd in ("..", "/", "../../", "/etc"):
+        r = client.post("/exec", json={"cmd": "pwd", "cwd": cwd}, headers=auth())
+        assert r.status_code == 403, (cwd, r.text)
+
+
+def test_exec_timeout_kills_process(client):
+    r = client.post("/exec", json={"cmd": "sleep 30", "timeout": 1}, headers=auth())
+    body = r.json()
+    assert body["timed_out"] is True
+    assert body["duration_ms"] < 6000
+
+
+def test_exec_output_is_capped(client):
+    r = client.post("/exec", json={"cmd": "seq 1 200000"}, headers=auth())
+    body = r.json()
+    assert body["truncated"] is True
+    assert len(body["stdout"]) <= 4096
+
+
+def test_exec_env_extra(client):
+    r = client.post("/exec", json={"cmd": "echo $FOO", "env": {"FOO": "bar"}},
+                    headers=auth())
+    assert r.json()["stdout"].strip() == "bar"
+
+
+def test_read_write_roundtrip(client, root):
+    w = client.post("/write", json={"path": "notes/todo.md", "content": "task\n"},
+                    headers=auth())
+    assert w.status_code == 200, w.text
+    assert (root / "notes" / "todo.md").read_text() == "task\n"
+
+    r = client.post("/read", json={"path": "notes/todo.md"}, headers=auth())
+    assert r.json()["content"] == "task\n"
+
+
+def test_write_base64_binary(client, root):
+    import base64
+    payload = base64.b64encode(b"\x89PNG\r\n").decode()
+    client.post("/write", json={"path": "img.png", "content": payload,
+                                "encoding": "base64"}, headers=auth())
+    assert (root / "img.png").read_bytes() == b"\x89PNG\r\n"
+
+
+def test_read_outside_jail_blocked(client):
+    for path in ("../secret.txt", "/etc/passwd", "/etc/hosts"):
+        r = client.post("/read", json={"path": path}, headers=auth())
+        assert r.status_code == 403, (path, r.text)
+
+
+def test_symlink_escape_blocked(client, root, tmp_path):
+    if os.name == "nt":
+        pytest.skip("symlinks need admin on Windows")
+    (root / "link").symlink_to(tmp_path / "secret.txt")
+    (root / "linkdir").symlink_to(tmp_path)
+    assert client.post("/read", json={"path": "link"}, headers=auth()).status_code == 403
+    assert client.post("/read", json={"path": "linkdir/secret.txt"},
+                       headers=auth()).status_code == 403
+    assert client.post("/exec", json={"cmd": "pwd", "cwd": "linkdir"},
+                       headers=auth()).status_code == 403
+
+
+def test_write_outside_jail_blocked(client, tmp_path):
+    r = client.post("/write", json={"path": "../evil.sh", "content": "x"}, headers=auth())
+    assert r.status_code == 403
+    assert not (tmp_path / "evil.sh").exists()
+
+
+def test_list_entries(client):
+    r = client.post("/list", json={"path": ".", "depth": 2}, headers=auth())
+    names = {e["name"] for e in r.json()["entries"]}
+    assert {"hello.txt", "sub", "nested.txt"} <= names
+
+
+def test_search(client):
+    r = client.post("/search", json={"pattern": "needle"}, headers=auth())
+    hits = r.json()["hits"]
+    assert len(hits) == 1 and hits[0]["path"].endswith("nested.txt")
+
+
+def test_delete_root_refused(client):
+    assert client.post("/delete", json={"path": ".", "recursive": True},
+                       headers=auth()).status_code == 400
+
+
+def test_delete_file_and_dir(client, root):
+    client.post("/write", json={"path": "gone.txt", "content": "x"}, headers=auth())
+    assert client.post("/delete", json={"path": "gone.txt"}, headers=auth()).status_code == 200
+    assert not (root / "gone.txt").exists()
+
+    r = client.post("/delete", json={"path": "sub", "recursive": True}, headers=auth())
+    assert r.status_code == 200 and not (root / "sub").exists()
+
+
+def test_move(client, root):
+    r = client.post("/move", json={"src": "hello.txt", "dst": "sub/hi.txt"}, headers=auth())
+    assert r.status_code == 200, r.text
+    assert (root / "sub" / "hi.txt").exists()
+
+
+def test_info(client, root):
+    body = client.get("/info", headers=auth()).json()
+    assert body["root"] == str(root)
+    assert body["limits"]["max_timeout"] == 30

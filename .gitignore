@@ -1,0 +1,22 @@
+# secrets and local state
+.env
+*.token
+
+# python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+build/
+dist/
+*.egg-info/
+
+# the shared folder itself, if you keep it inside the repo
+box/
+
+# editors / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

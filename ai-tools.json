@@ -1,0 +1,146 @@
+{
+  "tools": [
+    {
+      "type": "function",
+      "function": {
+        "name": "run_command",
+        "description": "Run a shell command on the user's machine inside the shared folder. Use for builds, tests, installs, scripts, git. Returns exit_code, stdout, stderr, timed_out.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "cmd": {
+              "type": "string",
+              "description": "Full shell command line."
+            },
+            "cwd": {
+              "type": "string",
+              "description": "Working directory relative to the folder root. Default '.'."
+            },
+            "timeout": {
+              "type": "integer",
+              "description": "Seconds. Server clamps to its maximum."
+            }
+          },
+          "required": [
+            "cmd"
+          ]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "read_file",
+        "description": "Read a file inside the shared folder. Returns content plus size and a truncated flag.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string",
+              "description": "Path relative to the folder root."
+            },
+            "offset": {
+              "type": "integer",
+              "description": "Byte offset for paging large files."
+            },
+            "max_bytes": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "path"
+          ]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "write_file",
+        "description": "Create or overwrite a file inside the shared folder. Creates parent directories by default.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string"
+            },
+            "content": {
+              "type": "string"
+            },
+            "append": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "path",
+            "content"
+          ]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "list_files",
+        "description": "List files and directories inside the shared folder, with sizes and mtimes.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string",
+              "description": "Default '.'"
+            },
+            "depth": {
+              "type": "integer",
+              "description": "1-8, default 1"
+            }
+          },
+          "required": []
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "search_files",
+        "description": "Search file contents in the folder (grep-like). Returns path, line number and text of each hit.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "pattern": {
+              "type": "string"
+            },
+            "path": {
+              "type": "string"
+            },
+            "glob": {
+              "type": "string",
+              "description": "e.g. '*.py'"
+            },
+            "regex": {
+              "type": "boolean"
+            },
+            "max_results": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "pattern"
+          ]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "server_info",
+        "description": "Machine info for the folder host: platform, CPU count, disk, limits.",
+        "parameters": {
+          "type": "object",
+          "properties": {},
+          "required": []
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+# ~/.cloudflared/config.yml - a *named* tunnel (stable URL, needs a domain).
+#
+#   cloudflared tunnel login
+#   cloudflared tunnel create folderbox
+#   cloudflared tunnel route dns folderbox box.example.com
+#   cloudflared tunnel run folderbox
+#
+# Then expose it as a service:  sudo cloudflared service install
+
+tunnel: folderbox
+credentials-file: /home/YOUR_USER/.cloudflared/<TUNNEL-UUID>.json
+
+ingress:
+  - hostname: box.example.com
+    service: http://127.0.0.1:8787
+    originRequest:
+      # Long commands are allowed to take up to 5 minutes.
+      connectTimeout: 30s
+      noTLSVerify: false
+  - service: http_status:404

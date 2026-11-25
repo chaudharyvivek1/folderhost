@@ -1,0 +1,33 @@
+[Unit]
+Description=folderbox - token-protected terminal API for one folder
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# ---- edit these two lines ----
+User=%i
+WorkingDirectory=/home/YOUR_USER/folderbox
+Environment="FOLDERBOX_ROOT=/home/YOUR_USER/box"
+Environment="FOLDERBOX_TOKEN=CHANGE_ME_TO_A_LONG_RANDOM_TOKEN"
+Environment="FOLDERBOX_HOST=127.0.0.1"
+Environment="FOLDERBOX_PORT=8787"
+Environment="FOLDERBOX_SANDBOX=bwrap"
+Environment="FOLDERBOX_MAX_TIMEOUT=300"
+Environment="FOLDERBOX_AUDIT_LOG=/home/YOUR_USER/box/.folderbox/audit.log"
+# -----------------------------
+ExecStart=/home/YOUR_USER/folderbox/.venv/bin/python -m folderbox serve
+Restart=always
+RestartSec=3
+
+# Basic hardening: no new privileges, private tmp, read-only system paths.
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/YOUR_USER/box
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+
+[Install]
+WantedBy=multi-user.target
