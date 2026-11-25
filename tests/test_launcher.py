@@ -430,3 +430,39 @@ def test_http_status_explains_an_unreachable_host():
         "http://127.0.0.1:9/", timeout=2, settle=0)
     assert status is None and size == 0
     assert reason and reason != "no response"      # a real error string, not a shrug
+
+
+# --------------------------------------------------------------------------- #
+# an empty folder is served as a listing, and share should say so
+# --------------------------------------------------------------------------- #
+def test_has_index_detects_a_page(tmp_path):
+    assert launcher.has_index(tmp_path) is False
+    (tmp_path / "index.html").write_text("<h1>x</h1>")
+    assert launcher.has_index(tmp_path) is True
+
+
+def test_has_index_accepts_htm(tmp_path):
+    (tmp_path / "index.htm").write_text("<h1>x</h1>")
+    assert launcher.has_index(tmp_path) is True
+
+
+def test_has_index_ignores_other_files(tmp_path):
+    (tmp_path / "about.html").write_text("<h1>x</h1>")
+    assert launcher.has_index(tmp_path) is False
+
+
+def test_empty_folder_returns_a_listing_not_a_404(tmp_path):
+    """Documents the surprise: 200 + ~250 bytes of auto-generated listing."""
+    port = 8925
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "http.server", str(port), "--directory", str(tmp_path)],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    try:
+        assert launcher._wait_port(port, 20)
+        status, size, reason = launcher._http_status(
+            f"http://127.0.0.1:{port}/", timeout=10, settle=0)
+        assert status == 200 and reason == ""
+        assert 100 < size < 1000          # a listing, not a real page
+    finally:
+        launcher._stop(proc)

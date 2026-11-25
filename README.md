@@ -221,7 +221,7 @@ pip install -r requirements-dev.txt
 python -m pytest -q
 ```
 
-**165 tests**: 18 traversal shapes, symlink escapes in both directions, token
+**169 tests**: 18 traversal shapes, symlink escapes in both directions, token
 spoofing and lockout, timeouts, output caps, `.env` handling, cloudflared
 discovery, the doctor report, and one real end-to-end launch that starts a
 server and runs a command through it.
@@ -374,7 +374,7 @@ folderhost/
 ├── tests/
 │   ├── test_api.py       the happy paths, 20 tests
 │   ├── test_security.py  attack vectors, 100 tests
-│   └── test_launcher.py  .env, tunnel scrape, handover, doctor, cloudflared discovery, rotate, tunnel filter, share, live check, 45 tests
+│   └── test_launcher.py  .env, tunnel scrape, handover, doctor, cloudflared discovery, rotate, tunnel filter, share, live check, index detection, 49 tests
 ├── SECURITY.md         threat model + audit report
 ├── Dockerfile, docker-compose.yml
 └── docs/               API.md, AI-CLIENT.md

@@ -561,6 +561,11 @@ def risky_entries(root: Path) -> list[str]:
     return sorted(found)
 
 
+def has_index(root: Path) -> bool:
+    """True when the folder has a page to serve at /."""
+    return any((root / name).is_file() for name in ("index.html", "index.htm"))
+
+
 def _wait_port(port: int, timeout: float = 20.0) -> bool:
     import socket
 
@@ -622,6 +627,9 @@ def share(folder: str, port: int = 8000, cloudflared_path: str | None = None,
         return 1
 
     print(f"  serving {root} on http://127.0.0.1:{port}")
+    if not has_index(root):
+        print("  note: no index.html in that folder - the URL will show a file")
+        print("        listing instead of a page (256 bytes and a bare list).")
     server = subprocess.Popen(
         [sys.executable, "-m", "http.server", str(port), "--directory", str(root)],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
@@ -658,6 +666,9 @@ def share(folder: str, port: int = 8000, cloudflared_path: str | None = None,
         print(f"  folder     {root}")
         if status:
             print(f"  check      HTTP {status}, {size} bytes on the first GET")
+            if not has_index(root):
+                print("             ^ that is the folder listing, not a page:")
+                print("               add an index.html to serve something")
         else:
             print(f"  check      could not reach it from here ({reason})")
             print("             the tunnel IS up - open the URL in a browser;")
