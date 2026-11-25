@@ -151,6 +151,7 @@ python -m folderhost up --no-tunnel            # local only, no Cloudflare
 python -m folderhost up --root D:\Vivek\box    # pick the folder once, saved to .env
 python -m folderhost up --port 9000            # different local port
 python -m folderhost up --check https://...    # test an existing URL with .env's token
+python -m folderhost up --verbose              # show all cloudflared output
 python -m folderhost serve                     # plain server, no tunnel (advanced)
 python -m folderhost doctor                    # health report, no password, safe to paste
 python -m folderhost rotate                    # new password in .env, never printed
@@ -207,7 +208,7 @@ pip install -r requirements-dev.txt
 python -m pytest -q
 ```
 
-**146 tests**: 18 traversal shapes, symlink escapes in both directions, token
+**157 tests**: 18 traversal shapes, symlink escapes in both directions, token
 spoofing and lockout, timeouts, output caps, `.env` handling, cloudflared
 discovery, the doctor report, and one real end-to-end launch that starts a
 server and runs a command through it.
@@ -360,7 +361,7 @@ folderhost/
 ├── tests/
 │   ├── test_api.py       the happy paths, 20 tests
 │   ├── test_security.py  attack vectors, 100 tests
-│   └── test_launcher.py  .env, tunnel scrape, handover, doctor, cloudflared discovery, rotate, 26 tests
+│   └── test_launcher.py  .env, tunnel scrape, handover, doctor, cloudflared discovery, rotate, tunnel filter, 36 tests
 ├── SECURITY.md         threat model + audit report
 ├── Dockerfile, docker-compose.yml
 └── docs/               API.md, AI-CLIENT.md

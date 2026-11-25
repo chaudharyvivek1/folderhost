@@ -259,20 +259,40 @@ def find_cloudflared(configured: str | None = None) -> str | None:
     return resolve_cloudflared(configured)[0]
 
 
-def _pump(stream, prefix: str, on_line=None) -> None:
+# cloudflared is chatty: a healthy start prints ~40 INF lines (connectivity
+# pre-checks, ICMP proxy notes, version banners) around the one line that
+# matters. Keep the useful ones, hide the rest unless --verbose.
+_TUNNEL_KEEP = re.compile(
+    r"(trycloudflare\.com"
+    r"|Registered tunnel connection"
+    r"|quick Tunnel has been created"
+    r"|\bERR\b|\bWRN\b|\bWARN\b|error|failed|refused|denied|invalid|unauthor)",
+    re.IGNORECASE,
+)
+
+
+def tunnel_line_matters(text: str) -> bool:
+    return bool(_TUNNEL_KEEP.search(text))
+
+
+def _pump(stream, prefix: str, on_line=None, keep=None) -> None:
+    """Echo a child's output. ``keep`` filters what is printed (not what is
+    scanned), so the URL is still scraped from lines we choose not to show."""
     try:
         for line in stream:
             text = line.rstrip()
             if not text:
                 continue
-            print(f"{prefix}{text}", flush=True)
+            if keep is None or keep(text):
+                print(f"{prefix}{text}", flush=True)
             if on_line:
                 on_line(text)
     except (ValueError, OSError):
         pass
 
 
-def start_tunnel(cloudflared: str, port: int, timeout: float = 90.0):
+def start_tunnel(cloudflared: str, port: int, timeout: float = 90.0,
+                 verbose: bool = False):
     """Start a quick tunnel and wait for its https URL."""
     proc = subprocess.Popen(
         [cloudflared, "tunnel", "--url", f"http://127.0.0.1:{port}"],
@@ -288,7 +308,9 @@ def start_tunnel(cloudflared: str, port: int, timeout: float = 90.0):
             found["url"] = match.group(0)
             ready.set()
 
-    threading.Thread(target=_pump, args=(proc.stdout, "  [tunnel] ", on_line),
+    threading.Thread(target=_pump,
+                     args=(proc.stdout, "  [tunnel] ", on_line,
+                           None if verbose else tunnel_line_matters),
                      daemon=True).start()
     ready.wait(timeout)
     return proc, found.get("url")
@@ -461,7 +483,7 @@ def run(args: argparse.Namespace) -> int:
             url = local
         else:
             print("  [2/3] starting cloudflared tunnel ...")
-            tunnel, url = start_tunnel(cloudflared, port)
+            tunnel, url = start_tunnel(cloudflared, port, verbose=args.verbose)
             if not url:
                 print("\n  cloudflared did not print a URL. Its output is above.",
                       file=sys.stderr)
@@ -582,6 +604,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="write a new password into .env (not printed) and exit")
     parser.add_argument("--show", action="store_true",
                         help="with --rotate: also print the new password")
+    parser.add_argument("--verbose", action="store_true",
+                        help="show all cloudflared output, not just the useful lines")
     args = parser.parse_args(argv)
 
     if args.rotate:

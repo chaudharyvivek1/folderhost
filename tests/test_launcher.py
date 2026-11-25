@@ -309,3 +309,29 @@ def test_rotate_creates_the_file_when_missing(tmp_path):
     path = tmp_path / ".env"
     assert launcher.rotate_token(path) == 0
     assert envfile.read(path)["FOLDERHOST_TOKEN"]
+
+
+# --------------------------------------------------------------------------- #
+# the tunnel output filter: keep the signal, drop the pre-check noise
+# --------------------------------------------------------------------------- #
+@pytest.mark.parametrize("line", [
+    "2026-11-25T16:49:56Z INF |  https://banners-behavioral-hung-many.trycloudflare.com  |",
+    "2026-11-25T16:49:57Z INF Registered tunnel connection connIndex=0 location=bom08",
+    "2026-11-25T16:49:56Z INF |  Your quick Tunnel has been created! Visit it at ...",
+    "2026-11-25T16:50:00Z ERR failed to connect to origin: connection refused",
+    "2026-11-25T16:50:00Z WRN something looks off",
+])
+def test_tunnel_filter_keeps_what_matters(line):
+    assert launcher.tunnel_line_matters(line) is True
+
+
+@pytest.mark.parametrize("line", [
+    "2026-11-25T16:49:56Z INF Version 2026.9.1 (Checksum 2837888)",
+    "2026-11-25T16:49:56Z INF GOOS: windows, GOVersion: go1.26.8, GoArch: amd64",
+    "2026-11-25T16:49:56Z INF ICMP proxy will use 192.168.1.3 as source for IPv4",
+    "2026-11-25T16:49:56Z INF Cannot determine default configuration path.",
+    "2026-11-25T16:49:56Z INF |  DNS Resolution    region1.v2.argotunnel.com  PASS  |",
+    "2026-11-25T16:49:56Z INF |  SUMMARY: Environment is healthy.  |",
+])
+def test_tunnel_filter_drops_the_noise(line):
+    assert launcher.tunnel_line_matters(line) is False
