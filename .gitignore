@@ -1,6 +1,8 @@
 # secrets and local state
 .env
+.env.local
 *.token
+.folderhost/
 
 # python
 __pycache__/

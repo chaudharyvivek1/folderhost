@@ -28,7 +28,9 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="version", version=f"folderhost {VERSION}")
     sub = parser.add_subparsers(dest="command")
 
-    serve = sub.add_parser("serve", help="start the HTTP API (default command)")
+    sub.add_parser("up", help="start everything: server + Cloudflare tunnel, then print URL and password (recommended)")
+
+    serve = sub.add_parser("serve", help="start the HTTP API only (default command)")
     serve.add_argument("--root", help="the only folder the API may touch")
     serve.add_argument("--token", help="shared secret (or set FOLDERHOST_TOKEN)")
     serve.add_argument("--host", default=None, help="bind address (default 127.0.0.1)")
@@ -42,6 +44,12 @@ def _parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
+
+    # The friendly front door: server + tunnel + URL + token + a live test.
+    if argv and argv[0] in {"up", "start"}:
+        from .launcher import main as launcher_main
+        return launcher_main(argv[1:])
+
     if not argv:
         argv = ["serve"]
     elif argv[0].startswith("-") and argv[0] not in {"--version", "-h", "--help"}:

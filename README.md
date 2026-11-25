@@ -39,75 +39,121 @@ the risk. Read [Security model](#security-model) before you expose it.
   function-calling schema in `ai-tools.json`, and an MCP server for Claude
   Desktop / Cursor.
 
-## Quick start
-
-### Linux / macOS
+## Quick start - one command
 
 ```bash
 git clone https://github.com/chaudharyvivek1/folderhost.git
 cd folderhost
-python3 -m venv .venv && . .venv/bin/activate
 pip install -r requirements.txt
-
-python -m folderhost token                 # prints a token, copy it
-export FOLDERHOST_ROOT="$HOME/box"         # the only folder exposed
-export FOLDERHOST_TOKEN="paste-the-token"
-mkdir -p "$FOLDERHOST_ROOT"
-python -m folderhost serve
+python -m folderhost up
 ```
 
-### Windows (PowerShell)
+On Windows you can also double-click **`start.cmd`**; on Linux/macOS run
+`./start.sh`. Same thing.
 
-```powershell
-git clone https://github.com/chaudharyvivek1/folderhost.git
-cd folderhost
-.\deploy\start-windows.ps1 -Box "D:\work\box"
+That single command does everything:
+
+1. creates **`.env`** next to the project if it does not exist, with a fresh
+   random password, and tells you to edit it,
+2. starts the API on `127.0.0.1:8787`,
+3. starts the **Cloudflare tunnel** and waits for the public https URL,
+4. **runs a real command through that public URL** to prove the terminal works,
+5. prints the URL and the password together, ready to paste, and writes them to
+   `.folderhost/handover.txt` and `.folderhost/ai-prompt.md`,
+6. stays up until you press Ctrl+C (which stops both processes).
+
+What you get:
+
+```
+  [1/3] starting folderhost ...
+  [1/3] server up on http://127.0.0.1:8787
+  [2/3] tunnel up: https://random-words-here-1234.trycloudflare.com
+  [3/3] testing the terminal through the public URL ...
+
+==========================================================================
+  FOLDERHOST 1.1.0 - LIVE
+==========================================================================
+  URL       https://random-words-here-1234.trycloudflare.com
+  TOKEN     Tb9KFovDmCobfJ6YwALXP5HA-DlM6tDn_aoh544PWq8
+  FOLDER    D:\Vivek\box
+  SANDBOX   none  (terminal is NOT confined; the API still is)
+
+  TERMINAL TEST: PASSED   exit 0, stdout 'folderhost-ok'
+
+  --- paste these two lines into your AI ---------------------------
+  URL:   https://random-words-here-1234.trycloudflare.com
+  Token: Tb9KFovDmCobfJ6YwALXP5HA-DlM6tDn_aoh544PWq8
+
+  --- run a command yourself (PowerShell) --------------------------
+  curl.exe -sS "https://.../exec" -H "Authorization: Bearer <token>" \
+           -H "Content-Type: application/json" -d "{\"cmd\":\"dir\"}"
+==========================================================================
 ```
 
-Windows notes:
+`TERMINAL TEST: PASSED` means the round trip worked: HTTPS tunnel → API → a real
+shell on your machine → output back. If it says `FAILED`, nothing is handed
+over; the `[server]` and `[tunnel]` lines above say why.
 
-- PowerShell 5.1 does **not** support `&&`. Use `;` or run the commands one per
-  line.
-- Use `python -m pytest` and `python -m folderhost`, not the bare `pytest` /
-  `folderhost` scripts.
-- Commands sent to `/exec` run through **cmd.exe**, so a command is Windows
-  syntax (`dir`, `type`, `%VAR%`), not `bash`. The agent gets the platform in
-  `/info`, and `ai-tools.json` tells it to match the shell.
-- `bwrap` is Linux-only: on Windows `FOLDERHOST_SANDBOX=auto` resolves to
-  `none` and `/selftest` reports `"confined": false`. For a real jail use the
-  Docker compose file or run the server inside WSL2.
+### The one file you edit
 
-### Expose it
+`.env`, created for you on first run:
+
+```ini
+# 1) THE FOLDER the agent may use. The API cannot name anything outside it.
+FOLDERHOST_ROOT=D:\Vivek\box
+
+# 2) THE PASSWORD. Whoever has this AND the URL gets a terminal on this computer.
+FOLDERHOST_TOKEN=Tb9KFovDmCobfJ6YwALXP5HA-DlM6tDn_aoh544PWq8
+
+# 3) Local port. Change only if something else uses 8787.
+FOLDERHOST_PORT=8787
+
+# Optional, all defaulted:
+FOLDERHOST_MAX_TIMEOUT=300
+FOLDERHOST_AUDIT_LOG=D:\Vivek\box\.folderhost\audit.log
+FOLDERHOST_SANDBOX=auto
+FOLDERHOST_REQUIRE_SANDBOX=0
+```
+
+Change the folder or the password, run `python -m folderhost up` again, done. A
+new password: `python -m folderhost token`. `.env` is gitignored - never commit
+it, it is the key to your machine.
+
+### Useful variants
 
 ```bash
-# quick tunnel: random https://xxx.trycloudflare.com URL, dies with the process
-cloudflared tunnel --url http://127.0.0.1:8787
+python -m folderhost up --no-tunnel            # local only, no Cloudflare
+python -m folderhost up --root D:\Vivek\box    # pick the folder once, saved to .env
+python -m folderhost up --port 9000            # different local port
+python -m folderhost up --check https://...    # test an existing URL with .env's token
+python -m folderhost serve                     # plain server, no tunnel (advanced)
+```
+
+### Windows notes
+
+- PowerShell 5.1 does **not** support `&&`. Use `;` or one command per line.
+- Use `python -m pytest` and `python -m folderhost`, not the bare `pytest` /
+  `folderhost` scripts (they land in a Scripts folder that is often not on PATH).
+- Commands sent to `/exec` run through **cmd.exe**, so a command is Windows
+  syntax (`dir`, `type`, `%VAR%`), not `bash`.
+- `bwrap` is Linux-only: on Windows `FOLDERHOST_SANDBOX=auto` resolves to
+  `none` and the handover says `terminal is NOT confined; the API still is`.
+  For a real jail use the Docker compose file or run the server in WSL2.
+- No `cloudflared` yet? The launcher says so and prints
+  `winget install --id Cloudflare.cloudflared`. Install it, open a new
+  terminal, run `up` again.
+
+### Prefer to do it by hand
+
+```bash
+python -m folderhost token > /tmp/tok
+export FOLDERHOST_ROOT="$HOME/box" FOLDERHOST_TOKEN="$(cat /tmp/tok)"
+python -m folderhost serve                     # window 1
+cloudflared tunnel --url http://127.0.0.1:8787  # window 2
 ```
 
 For a stable hostname on your own domain, see
 `deploy/cloudflared-config.yml.example`.
-
-### Try it
-
-```bash
-curl -s http://127.0.0.1:8787/exec \
-  -H "Authorization: Bearer $FOLDERHOST_TOKEN" \
-  -H 'Content-Type: application/json' \
-  -d '{"cmd": "pwd && ls -la"}'
-```
-
-Or run the test suite:
-
-```bash
-pip install -r requirements-dev.txt
-python -m pytest -q
-```
-
-120 tests: 18 traversal shapes, symlink escapes in both directions, token
-spoofing, timeouts, output caps; one is skipped when bubblewrap is absent.
-
-> Use `python -m pytest`, not bare `pytest` — on Windows the pytest script lands
-> in a Scripts directory that is often not on PATH.
 
 ## What you hand the AI
 
@@ -238,14 +284,19 @@ folderhost/
 │   ├── security.py     path jail + constant-time token check
 │   ├── executor.py     process runner: timeout, output cap, bwrap
 │   ├── config.py       env/flag configuration
+│   ├── launcher.py     `up`: .env + server + tunnel + handover + live test
+│   ├── envfile.py      tiny .env reader/writer
 │   └── __main__.py     CLI
+├── start.cmd            double-click launcher (Windows)
+├── start.sh, start.ps1  the same for Linux/macOS and PowerShell
 ├── mcp_server.py       MCP (stdio) bridge for Claude Desktop / Cursor
 ├── ai-tools.json       OpenAI function-calling schema
 ├── examples/client.py  tiny Python client
 ├── deploy/             systemd unit, cloudflared config, setup scripts
 ├── tests/
 │   ├── test_api.py       the happy paths, 20 tests
-│   └── test_security.py  attack vectors, 100 tests
+│   ├── test_security.py  attack vectors, 100 tests
+│   └── test_launcher.py  .env, tunnel scrape, handover, live launch, 13 tests
 ├── SECURITY.md         threat model + audit report
 ├── Dockerfile, docker-compose.yml
 └── docs/               API.md, AI-CLIENT.md

@@ -1,0 +1,490 @@
+"""One-command launcher: ``python -m folderhost up``.
+
+What it does, in order:
+
+1. Reads ``.env`` next to the project, creating it with a fresh password the
+   first time you run it.
+2. Starts the folderhost server on 127.0.0.1.
+3. Starts ``cloudflared`` and waits for the public https URL.
+4. Tests the terminal **through that public URL** and prints the result.
+5. Prints the URL + token together, ready to paste into your AI, and writes
+   them to ``.folderhost/handover.txt``.
+6. Keeps both processes alive until you press Ctrl+C.
+
+Nothing here is imported by the API; it is only the friendly front door.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import threading
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+from . import envfile
+from .config import VERSION, generate_token
+
+PROJECT_DIR = Path(__file__).resolve().parent.parent
+ENV_PATH = PROJECT_DIR / ".env"
+STATE_DIR = PROJECT_DIR / ".folderhost"
+
+TUNNEL_URL = re.compile(r"https://[A-Za-z0-9][A-Za-z0-9-]*\.trycloudflare\.com")
+
+ENV_TEMPLATE = """\
+# =========================================================================
+#  folderhost settings  --  this is the only file you need to edit.
+#  Save it, then run:   python -m folderhost up
+# =========================================================================
+
+# 1) THE FOLDER the agent may use.
+#    The API cannot name anything outside it.
+#    Windows:  D:\\Vivek\\box        Linux / macOS:  /home/me/box
+FOLDERHOST_ROOT={root}
+
+# 2) THE PASSWORD.
+#    Whoever has this AND the URL gets a terminal on this computer.
+#    Make a new one any time with:   python -m folderhost token
+FOLDERHOST_TOKEN={token}
+
+# 3) Local port. Change only if something else already uses 8787.
+FOLDERHOST_PORT={port}
+
+# -------------------------------------------------------------------------
+#  Optional. Everything below has a working default; ignore it if you like.
+# -------------------------------------------------------------------------
+FOLDERHOST_MAX_TIMEOUT=300
+FOLDERHOST_AUDIT_LOG={audit}
+# auto | none | bwrap   (bwrap = Linux only, real jail for the terminal)
+FOLDERHOST_SANDBOX=auto
+# 1 = refuse to start when the terminal cannot be jailed
+FOLDERHOST_REQUIRE_SANDBOX=0
+# Set this if you already run your own named cloudflared tunnel: the launcher
+# will use this URL and not start a second tunnel.
+# FOLDERHOST_PUBLIC_URL=https://box.example.com
+"""
+
+
+# --------------------------------------------------------------------------- #
+# .env handling
+# --------------------------------------------------------------------------- #
+def default_root() -> Path:
+    return Path.home() / "folderhost-box"
+
+
+def ensure_env(path: Path = ENV_PATH, root: str | None = None,
+               token: str | None = None, port: int | None = None) -> tuple[dict, bool]:
+    """Return (settings, created).  Creates a friendly .env on first run."""
+    created = not path.exists()
+    if created:
+        box = Path(root) if root else default_root()
+        values = {
+            "FOLDERHOST_ROOT": str(box),
+            "FOLDERHOST_TOKEN": token or generate_token(),
+            "FOLDERHOST_PORT": str(port or 8787),
+            "FOLDERHOST_MAX_TIMEOUT": "300",
+            "FOLDERHOST_AUDIT_LOG": str(box / ".folderhost" / "audit.log"),
+            "FOLDERHOST_SANDBOX": "auto",
+            "FOLDERHOST_REQUIRE_SANDBOX": "0",
+        }
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(
+            ENV_TEMPLATE.format(root=values["FOLDERHOST_ROOT"],
+                                token=values["FOLDERHOST_TOKEN"],
+                                port=values["FOLDERHOST_PORT"],
+                                audit=values["FOLDERHOST_AUDIT_LOG"]),
+            encoding="utf-8",
+        )
+        return values, True
+
+    values = envfile.read(path)
+    missing: list[str] = []
+    if not values.get("FOLDERHOST_ROOT"):
+        values["FOLDERHOST_ROOT"] = str(Path(root) if root else default_root())
+        missing.append(f"FOLDERHOST_ROOT={values['FOLDERHOST_ROOT']}")
+    if not values.get("FOLDERHOST_TOKEN"):
+        values["FOLDERHOST_TOKEN"] = token or generate_token()
+        missing.append(f"FOLDERHOST_TOKEN={values['FOLDERHOST_TOKEN']}")
+    if not values.get("FOLDERHOST_PORT"):
+        values["FOLDERHOST_PORT"] = str(port or 8787)
+        missing.append(f"FOLDERHOST_PORT={values['FOLDERHOST_PORT']}")
+    if missing:
+        with path.open("a", encoding="utf-8") as fh:
+            fh.write("\n# added by the launcher\n" + "\n".join(missing) + "\n")
+    if root:
+        values["FOLDERHOST_ROOT"] = root
+    if token:
+        values["FOLDERHOST_TOKEN"] = token
+    if port:
+        values["FOLDERHOST_PORT"] = str(port)
+    return values, False
+
+
+# --------------------------------------------------------------------------- #
+# small HTTP helpers (stdlib only)
+# --------------------------------------------------------------------------- #
+def http_json(base: str, token: str, route: str, payload: dict | None = None,
+              method: str = "POST", timeout: int = 30) -> dict:
+    data = None
+    headers = {"Authorization": f"Bearer {token}"}
+    if payload is not None:
+        data = json.dumps(payload).encode()
+        headers["Content-Type"] = "application/json"
+    request = urllib.request.Request(base.rstrip("/") + route, data=data,
+                                     method=method, headers=headers)
+    with urllib.request.urlopen(request, timeout=timeout) as response:
+        return json.loads(response.read().decode())
+
+
+def wait_health(base: str, token: str = "", timeout: float = 30.0) -> bool:
+    """Wait until the server answers /healthz."""
+    deadline = time.time() + timeout
+    url = base.rstrip("/") + "/healthz"
+    while time.time() < deadline:
+        try:
+            with urllib.request.urlopen(url, timeout=5) as response:
+                if response.status == 200:
+                    return True
+        except (urllib.error.URLError, OSError):
+            pass
+        time.sleep(0.5)
+    return False
+
+
+def wait_public(url: str, token: str, timeout: float = 60.0) -> bool:
+    """A fresh trycloudflare hostname needs a few seconds to resolve."""
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        try:
+            http_json(url, token, "/info", method="GET", timeout=8)
+            return True
+        except (urllib.error.URLError, OSError, ValueError):
+            pass
+        time.sleep(1.5)
+    return False
+
+
+def check_terminal(url: str, token: str) -> tuple[bool, str]:
+    """The whole point: prove a shell command runs, through the public URL."""
+    try:
+        result = http_json(url, token, "/exec",
+                           {"cmd": "echo folderhost-ok", "timeout": 20})
+    except Exception as exc:  # noqa: BLE001
+        return False, f"request failed: {exc}"
+    stdout = (result.get("stdout") or "").strip()
+    ok = result.get("exit_code") == 0 and "folderhost-ok" in stdout
+    return ok, f"exit {result.get('exit_code')}, stdout {stdout[:60]!r}"
+
+
+def check_confined(url: str, token: str) -> tuple[bool | None, str]:
+    try:
+        result = http_json(url, token, "/selftest", method="GET", timeout=60)
+        return bool(result.get("confined")), str(result.get("sandbox"))
+    except Exception:  # noqa: BLE001
+        return None, "unknown"
+
+
+# --------------------------------------------------------------------------- #
+# cloudflared
+# --------------------------------------------------------------------------- #
+def find_cloudflared() -> str | None:
+    found = shutil.which("cloudflared")
+    if found:
+        return found
+    candidates = [
+        Path.home() / "AppData/Local/Microsoft/WinGet/Links/cloudflared.exe",
+        Path("C:/Program Files/cloudflared/cloudflared.exe"),
+        Path("/usr/local/bin/cloudflared"),
+        Path("/opt/homebrew/bin/cloudflared"),
+        Path("/usr/bin/cloudflared"),
+    ]
+    for candidate in candidates:
+        if candidate.exists():
+            return str(candidate)
+    return None
+
+
+def _pump(stream, prefix: str, on_line=None) -> None:
+    try:
+        for line in stream:
+            text = line.rstrip()
+            if not text:
+                continue
+            print(f"{prefix}{text}", flush=True)
+            if on_line:
+                on_line(text)
+    except (ValueError, OSError):
+        pass
+
+
+def start_tunnel(cloudflared: str, port: int, timeout: float = 90.0):
+    """Start a quick tunnel and wait for its https URL."""
+    proc = subprocess.Popen(
+        [cloudflared, "tunnel", "--url", f"http://127.0.0.1:{port}"],
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        text=True, bufsize=1,
+    )
+    found: dict[str, str] = {}
+    ready = threading.Event()
+
+    def on_line(text: str) -> None:
+        match = TUNNEL_URL.search(text)
+        if match and not ready.is_set():
+            found["url"] = match.group(0)
+            ready.set()
+
+    threading.Thread(target=_pump, args=(proc.stdout, "  [tunnel] ", on_line),
+                     daemon=True).start()
+    ready.wait(timeout)
+    return proc, found.get("url")
+
+
+# --------------------------------------------------------------------------- #
+# output
+# --------------------------------------------------------------------------- #
+def _line(char: str = "=") -> str:
+    return char * 74
+
+
+def render_handover(url: str, token: str, root: str, sandbox: str,
+                    confined: bool | None, exec_ok: bool, exec_detail: str) -> str:
+    jail_note = {
+        True: "terminal is confined to the folder",
+        False: "terminal is NOT confined; the API still is",
+        None: "confinement unknown",
+    }[confined]
+    status = "PASSED" if exec_ok else "FAILED"
+    local_only = url.startswith(("http://127.0.0.1", "http://localhost"))
+    body = [
+        _line(),
+        f"  FOLDERHOST {VERSION} - LIVE",
+        _line(),
+        f"  URL       {url}",
+        f"  TOKEN     {token}",
+        f"  FOLDER    {root}",
+        f"  SANDBOX   {sandbox}  ({jail_note})",
+        "",
+        f"  TERMINAL TEST: {status}   {exec_detail}",
+    ]
+    if local_only:
+        body.append("  NOTE: this URL only works on this computer. Install cloudflared")
+        body.append("        (winget install --id Cloudflare.cloudflared) and run again to")
+        body.append("        get a public https URL your AI can reach.")
+    body += [
+        "",
+        "  --- paste these two lines into your AI ---------------------------",
+        f"  URL:   {url}",
+        f"  Token: {token}",
+        "",
+        "  --- run a command yourself (PowerShell) --------------------------",
+        f'  curl.exe -sS "{url}/exec" -H "Authorization: Bearer {token}" '
+        '-H "Content-Type: application/json" -d "{\\"cmd\\":\\"dir\\"}"',
+        "",
+        "  --- the same, bash / macOS ---------------------------------------",
+        f"  curl -sS '{url}/exec' -H 'Authorization: Bearer {token}' \\",
+        "       -H 'Content-Type: application/json' -d '{\"cmd\":\"ls -la\"}'",
+        "",
+        "  --- files written for you ----------------------------------------",
+        f"  {STATE_DIR / 'handover.txt'}",
+        f"  {STATE_DIR / 'ai-prompt.md'}",
+        _line(),
+        "  Press Ctrl+C to stop the server and the tunnel.",
+        _line(),
+    ]
+    return "\n".join(body)
+
+
+SYSTEM_PROMPT = """\
+You have a terminal on my computer through the folderhost API.
+
+URL:   {url}
+Token: {token}
+
+Send every request with the header:  Authorization: Bearer {token}
+
+Endpoints (JSON in, JSON out):
+  POST /exec    {{"cmd": "dir", "cwd": ".", "timeout": 120}}
+  POST /read    {{"path": "src/app.py"}}
+  POST /write   {{"path": "src/app.py", "content": "..."}}
+  POST /list    {{"path": ".", "depth": 2}}
+  POST /search  {{"pattern": "TODO", "glob": "*.py"}}
+  GET  /info    machine, disk and limits
+  GET  /selftest
+
+Rules:
+- Every path is relative to the folder root. Never use absolute paths or "..";
+  the server refuses them with 403.
+- The shell is {shell}. Match its syntax.
+- Read before you write: /list, then /read, then change things.
+- Run the tests after every change and show me the failing output.
+- Long jobs: pass a timeout; the server caps it at 300 seconds.
+"""
+
+
+def write_handover(url: str, token: str, root: str, text: str) -> None:
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    (STATE_DIR / "handover.txt").write_text(text + "\n", encoding="utf-8")
+    shell = "cmd.exe" if os.name == "nt" else "bash"
+    (STATE_DIR / "ai-prompt.md").write_text(
+        SYSTEM_PROMPT.format(url=url, token=token, shell=shell), encoding="utf-8"
+    )
+
+
+# --------------------------------------------------------------------------- #
+# main
+# --------------------------------------------------------------------------- #
+def _stop(proc: subprocess.Popen | None) -> None:
+    if proc is None or proc.poll() is not None:
+        return
+    try:
+        proc.terminate()
+        proc.wait(timeout=5)
+    except (subprocess.TimeoutExpired, OSError):
+        try:
+            proc.kill()
+        except OSError:
+            pass
+
+
+def run(args: argparse.Namespace) -> int:
+    values, created = ensure_env(ENV_PATH, root=args.root, token=args.token,
+                                 port=args.port)
+    root = Path(values["FOLDERHOST_ROOT"]).expanduser()
+    token = values["FOLDERHOST_TOKEN"]
+    port = int(values.get("FOLDERHOST_PORT") or 8787)
+
+    if created:
+        print(f"  created {ENV_PATH}")
+        print("  (edit it any time to change the folder or the password)\n")
+    root.mkdir(parents=True, exist_ok=True)
+
+    child_env = {**os.environ, **values}
+
+    # ---- 1. server -------------------------------------------------------
+    print("  [1/3] starting folderhost ...")
+    server = subprocess.Popen(
+        [sys.executable, "-m", "folderhost", "serve", "--log-level", args.log_level],
+        cwd=str(PROJECT_DIR), env=child_env,
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1,
+    )
+    threading.Thread(target=_pump, args=(server.stdout, "  [server] "),
+                     daemon=True).start()
+
+    local = f"http://127.0.0.1:{port}"
+    if not wait_health(local, token, timeout=30):
+        print("\n  The server did not start. Last lines above usually say why.",
+              file=sys.stderr)
+        _stop(server)
+        return 1
+    print(f"  [1/3] server up on {local}")
+
+    # ---- 2. tunnel -------------------------------------------------------
+    tunnel = None
+    url = values.get("FOLDERHOST_PUBLIC_URL", "").strip().rstrip("/")
+    if args.no_tunnel:
+        url = local
+        print("  [2/3] tunnel skipped (--no-tunnel): local URL only")
+    elif url:
+        print(f"  [2/3] using FOLDERHOST_PUBLIC_URL from .env: {url}")
+    else:
+        cloudflared = find_cloudflared()
+        if not cloudflared:
+            print("  [2/3] cloudflared is not installed - local URL only\n")
+            print("        Windows:  winget install --id Cloudflare.cloudflared")
+            print("        macOS:    brew install cloudflared")
+            print("        Linux:    see https://developers.cloudflare.com/cloudflare-tunnel/\n")
+            url = local
+        else:
+            print("  [2/3] starting cloudflared tunnel ...")
+            tunnel, url = start_tunnel(cloudflared, port)
+            if not url:
+                print("\n  cloudflared did not print a URL. Its output is above.",
+                      file=sys.stderr)
+                _stop(server)
+                _stop(tunnel)
+                return 1
+            print(f"  [2/3] tunnel up: {url}")
+            print("        (first request can take a few seconds)")
+
+    # ---- 3. prove the terminal works -------------------------------------
+    where = "through the public URL" if url != local else "locally"
+    print(f"  [3/3] testing the terminal {where} ...")
+    if url != local:
+        wait_public(url, token, timeout=60)
+    exec_ok, exec_detail = check_terminal(url, token)
+    confined, sandbox = check_confined(url, token)
+
+    text = render_handover(url, token, str(root), sandbox, confined, exec_ok, exec_detail)
+    print()
+    print(text)
+    write_handover(url, token, str(root), text)
+
+    if not exec_ok:
+        print("\n  The terminal test failed. Nothing to hand over yet - check the")
+        print("  [server] and [tunnel] lines above, then run again.\n")
+
+    # ---- stay alive ------------------------------------------------------
+    try:
+        while True:
+            if server.poll() is not None:
+                print("\n  The server exited. Stopping.")
+                break
+            if tunnel is not None and tunnel.poll() is not None:
+                print("\n  The tunnel exited (the URL is now dead). Stopping.")
+                break
+            time.sleep(1)
+    except KeyboardInterrupt:
+        print("\n  Stopping ...")
+    finally:
+        _stop(tunnel)
+        _stop(server)
+    return 0 if exec_ok else 1
+
+
+def check(url: str, token: str) -> int:
+    url = url.rstrip("/")
+    print(f"  checking {url}")
+    ok, detail = check_terminal(url, token)
+    confined, sandbox = check_confined(url, token)
+    print(f"  terminal test: {'PASSED' if ok else 'FAILED'}  {detail}")
+    print(f"  sandbox: {sandbox}  confined: {confined}")
+    return 0 if ok else 1
+
+
+def main(argv: list[str] | None = None) -> int:
+    # Line-buffer our own output: when stdout is a pipe or a redirected file it
+    # is block-buffered by default, and the handover box would stay invisible
+    # until the process exits.
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(line_buffering=True)
+        except (AttributeError, OSError, ValueError):
+            pass
+
+    parser = argparse.ArgumentParser(
+        prog="folderhost up",
+        description="Start the server, open a Cloudflare tunnel, print the URL "
+                    "and password, and test the terminal.",
+    )
+    parser.add_argument("--no-tunnel", action="store_true",
+                        help="local URL only, no cloudflared")
+    parser.add_argument("--root", help="override the folder (also written to .env)")
+    parser.add_argument("--token", help="override the password")
+    parser.add_argument("--port", type=int, help="override the local port")
+    parser.add_argument("--log-level", default="warning",
+                        help="server log level (default: warning, quiet)")
+    parser.add_argument("--check", metavar="URL",
+                        help="only test an existing URL with the token from .env")
+    args = parser.parse_args(argv)
+
+    if args.check:
+        values, _ = ensure_env(ENV_PATH)
+        return check(args.check, args.token or values["FOLDERHOST_TOKEN"])
+    return run(args)

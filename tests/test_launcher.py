@@ -1,0 +1,172 @@
+"""Tests for the friendly layer: .env handling, the tunnel URL scrape, the
+handover text, and one real end-to-end launch on a local port."""
+
+from __future__ import annotations
+
+import os
+import socket
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+from folderhost import envfile, launcher
+
+
+# --------------------------------------------------------------------------- #
+# .env parsing / creation
+# --------------------------------------------------------------------------- #
+def test_parse_env_shapes(tmp_path):
+    path = tmp_path / ".env"
+    path.write_text(
+        "# a comment\n"
+        "\n"
+        "FOLDERHOST_ROOT=D:\\Vivek\\box\n"
+        "export FOLDERHOST_TOKEN='abc123'\n"
+        'FOLDERHOST_PORT="8787"\n'
+        "FOLDERHOST_MAX_TIMEOUT=300  # trailing comment\n"
+        "not a pair\n"
+        "=nothing\n"
+    )
+    values = envfile.parse(path.read_text())
+    assert values["FOLDERHOST_ROOT"] == "D:\\Vivek\\box"
+    assert values["FOLDERHOST_TOKEN"] == "abc123"
+    assert values["FOLDERHOST_PORT"] == "8787"
+    assert values["FOLDERHOST_MAX_TIMEOUT"] == "300"
+    assert "not a pair" not in values
+
+
+def test_parse_keeps_hash_inside_quotes(tmp_path):
+    values = envfile.parse('FOLDERHOST_TOKEN="a#b"')
+    assert values["FOLDERHOST_TOKEN"] == "a#b"
+
+
+def test_ensure_env_creates_a_usable_file(tmp_path):
+    path = tmp_path / ".env"
+    values, created = launcher.ensure_env(path, root=str(tmp_path / "box"), port=9999)
+    assert created is True
+    assert path.exists()
+    text = path.read_text()
+    assert "THE FOLDER" in text and "THE PASSWORD" in text
+    assert values["FOLDERHOST_PORT"] == "9999"
+    assert len(values["FOLDERHOST_TOKEN"]) >= 32
+    # the file round-trips through our own parser
+    assert envfile.read(path)["FOLDERHOST_TOKEN"] == values["FOLDERHOST_TOKEN"]
+
+
+def test_ensure_env_never_overwrites_an_existing_password(tmp_path):
+    path = tmp_path / ".env"
+    first, _ = launcher.ensure_env(path, root=str(tmp_path / "box"))
+    path.write_text(path.read_text().replace(
+        f"FOLDERHOST_TOKEN={first['FOLDERHOST_TOKEN']}", "FOLDERHOST_TOKEN=mine"))
+    second, created = launcher.ensure_env(path)
+    assert created is False
+    assert second["FOLDERHOST_TOKEN"] == "mine"
+
+
+def test_ensure_env_fills_missing_keys_without_losing_comments(tmp_path):
+    path = tmp_path / ".env"
+    path.write_text("# my notes\nFOLDERHOST_ROOT=/tmp/x\n")
+    values, created = launcher.ensure_env(path)
+    assert created is False
+    assert values["FOLDERHOST_TOKEN"]
+    assert "# my notes" in path.read_text()
+    assert "FOLDERHOST_TOKEN=" in path.read_text()
+
+
+# --------------------------------------------------------------------------- #
+# tunnel URL scraping
+# --------------------------------------------------------------------------- #
+@pytest.mark.parametrize("line,expected", [
+    ("2026-11-25T16:00:00Z INF |  https://random-words-here-1234.trycloudflare.com  |",
+     "https://random-words-here-1234.trycloudflare.com"),
+    ("INF Your quick Tunnel has been created! Visit it at https://abc-def-ghi.trycloudflare.com",
+     "https://abc-def-ghi.trycloudflare.com"),
+    ("INF |  https://a1.trycloudflare.com  |", "https://a1.trycloudflare.com"),
+])
+def test_tunnel_url_is_scraped(line, expected):
+    match = launcher.TUNNEL_URL.search(line)
+    assert match and match.group(0) == expected
+
+
+def test_tunnel_url_ignores_unrelated_lines():
+    assert launcher.TUNNEL_URL.search("INF cloudflared 2026.1.0 starting") is None
+    assert launcher.TUNNEL_URL.search("https://example.com") is None
+
+
+# --------------------------------------------------------------------------- #
+# handover text
+# --------------------------------------------------------------------------- #
+def test_handover_contains_url_token_and_payload():
+    text = launcher.render_handover(
+        url="https://x.trycloudflare.com", token="tok_123", root="/home/me/box",
+        sandbox="none", confined=False, exec_ok=True, exec_detail="exit 0",
+    )
+    assert "https://x.trycloudflare.com" in text
+    assert "tok_123" in text
+    assert "TERMINAL TEST: PASSED" in text
+    assert "/exec" in text
+    assert "Authorization: Bearer tok_123" in text
+    assert "NOT confined" in text
+
+
+def test_handover_says_failed_when_exec_failed():
+    text = launcher.render_handover(
+        url="https://x.trycloudflare.com", token="t", root="/box",
+        sandbox="none", confined=None, exec_ok=False, exec_detail="request failed",
+    )
+    assert "TERMINAL TEST: FAILED" in text
+
+
+def test_write_handover_creates_both_files(tmp_path, monkeypatch):
+    monkeypatch.setattr(launcher, "STATE_DIR", tmp_path / "state")
+    launcher.write_handover("https://x.trycloudflare.com", "tok", "/box", "HANDOVER")
+    assert (tmp_path / "state" / "handover.txt").read_text().strip() == "HANDOVER"
+    prompt = (tmp_path / "state" / "ai-prompt.md").read_text()
+    assert "https://x.trycloudflare.com" in prompt and "tok" in prompt
+    assert "/exec" in prompt
+
+
+# --------------------------------------------------------------------------- #
+# end to end: real server process, real HTTP, real exec
+# --------------------------------------------------------------------------- #
+def _free_port() -> int:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+def test_launcher_end_to_end_local(tmp_path):
+    """Start `python -m folderhost serve`, then prove the terminal works."""
+    port = _free_port()
+    box = tmp_path / "box"
+    box.mkdir()
+    (box / "hello.txt").write_text("hi\n")
+    token = "launcher-e2e-token-123456"
+
+    env = {**os.environ,
+           "FOLDERHOST_ROOT": str(box),
+           "FOLDERHOST_TOKEN": token,
+           "FOLDERHOST_PORT": str(port)}
+    project = Path(launcher.__file__).resolve().parent.parent
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "folderhost", "serve", "--log-level", "error"],
+        cwd=str(project), env=env,
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+    )
+    url = f"http://127.0.0.1:{port}"
+    try:
+        assert launcher.wait_health(url, token, timeout=40), "server did not start"
+
+        ok, detail = launcher.check_terminal(url, token)
+        assert ok, detail
+
+        confined, sandbox = launcher.check_confined(url, token)
+        assert sandbox == "none" and confined is False
+
+        info = launcher.http_json(url, token, "/info", method="GET")
+        assert info["root"] == str(box.resolve())
+    finally:
+        launcher._stop(proc)
