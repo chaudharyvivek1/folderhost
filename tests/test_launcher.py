@@ -105,11 +105,22 @@ def test_handover_contains_url_token_and_payload():
         sandbox="none", confined=False, exec_ok=True, exec_detail="exit 0",
     )
     assert "https://x.trycloudflare.com" in text
-    assert "tok_123" in text
     assert "TERMINAL TEST: PASSED" in text
     assert "/exec" in text
-    assert "Authorization: Bearer tok_123" in text
     assert "NOT confined" in text
+    # the secret is hidden by default
+    assert "tok_123" not in text
+    assert "hidden" in text
+
+
+def test_handover_can_show_the_token_when_asked():
+    text = launcher.render_handover(
+        url="https://x.trycloudflare.com", token="tok_123", root="/box",
+        sandbox="none", confined=False, exec_ok=True, exec_detail="exit 0",
+        show_token=True,
+    )
+    assert "tok_123" in text
+    assert "Authorization: Bearer tok_123" in text
 
 
 def test_handover_says_failed_when_exec_failed():
@@ -559,3 +570,25 @@ def test_demo_end_to_end_against_a_live_server(tmp_path, capsys):
         assert "a + b" in script.read_text()      # the fixed version survived
     finally:
         launcher._stop(proc)
+
+
+def test_token_command_prints_the_live_token(tmp_path, monkeypatch, capsys):
+    from folderhost import __main__ as cli
+
+    path = tmp_path / ".env"
+    path.write_text("FOLDERHOST_ROOT=/tmp/x\nFOLDERHOST_TOKEN=live-token-abcdef123456\n")
+    monkeypatch.setattr(launcher, "ENV_PATH", path)
+    assert cli.main(["token"]) == 0
+    assert capsys.readouterr().out.strip() == "live-token-abcdef123456"
+
+
+def test_token_new_generates_without_saving(tmp_path, monkeypatch, capsys):
+    from folderhost import __main__ as cli
+
+    path = tmp_path / ".env"
+    path.write_text("FOLDERHOST_TOKEN=live-token-abcdef123456\n")
+    monkeypatch.setattr(launcher, "ENV_PATH", path)
+    assert cli.main(["token", "--new"]) == 0
+    printed = capsys.readouterr().out.strip()
+    assert printed and printed != "live-token-abcdef123456"
+    assert envfile.read(path)["FOLDERHOST_TOKEN"] == "live-token-abcdef123456"

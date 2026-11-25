@@ -82,7 +82,7 @@ What you get:
 
   --- paste these two lines into your AI ---------------------------
   URL:   https://random-words-here-1234.trycloudflare.com
-  Token: Tb9KFovDmCobfJ6YwALXP5HA-DlM6tDn_aoh544PWq8
+  Token: <hidden, 43 chars> - in .folderhost/ai-prompt.md
 
   --- run a command yourself (PowerShell) --------------------------
   curl.exe -sS "https://.../exec" -H "Authorization: Bearer <token>" \
@@ -185,6 +185,8 @@ python -m folderhost up --verbose              # show all cloudflared output
 python -m folderhost serve                     # plain server, no tunnel (advanced)
 python -m folderhost doctor                    # health report, no password, safe to paste
 python -m folderhost rotate                    # new password in .env, never printed
+python -m folderhost token                     # show the password from .env (deliberate)
+python -m folderhost token --new               # print a fresh one, unsaved
 python -m folderhost share D:\Vivek\box\site    # publish a folder (no password) and print the URL
 python -m folderhost page D:\Vivek\box\site     # write a ready-made index.html into a folder
 python -m folderhost demo                      # prove write -> run -> fail -> fix -> pass
@@ -241,7 +243,7 @@ pip install -r requirements-dev.txt
 python -m pytest -q
 ```
 
-**175 tests**: 18 traversal shapes, symlink escapes in both directions, token
+**178 tests**: 18 traversal shapes, symlink escapes in both directions, token
 spoofing and lockout, timeouts, output caps, `.env` handling, cloudflared
 discovery, the doctor report, and one real end-to-end launch that starts a
 server and runs a command through it.
@@ -394,7 +396,7 @@ folderhost/
 ├── tests/
 │   ├── test_api.py       the happy paths, 20 tests
 │   ├── test_security.py  attack vectors, 100 tests
-│   └── test_launcher.py  .env, tunnel scrape, handover, doctor, cloudflared discovery, rotate, tunnel filter, share, live check, page writer, demo, 55 tests
+│   └── test_launcher.py  .env, tunnel scrape, handover, doctor, cloudflared discovery, rotate, tunnel filter, share, live check, page writer, demo, token handling, 58 tests
 ├── SECURITY.md         threat model + audit report
 ├── Dockerfile, docker-compose.yml
 └── docs/               API.md, AI-CLIENT.md

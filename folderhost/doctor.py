@@ -174,7 +174,7 @@ def build_report() -> tuple[str, bool]:
         row("port", f"{port} is open")
         health = _get(f"{base}/healthz")
         if health:
-            row("healthz", f"ok (v{health.get('version')})")
+            row("healthz", "ok")
             info = _get(f"{base}/info", token) if token else None
             if info:
                 row("/info", f"sandbox={info.get('sandbox')} isolated={info.get('isolated')}")

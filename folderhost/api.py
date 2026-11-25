@@ -240,7 +240,9 @@ def create_app(config: Config) -> FastAPI:
 
     @app.get("/healthz")
     async def healthz() -> dict[str, Any]:
-        return {"ok": True, "service": "folderhost", "version": VERSION}
+        # Unauthenticated on purpose (tunnels and monitors need it), so it says
+        # as little as possible: no version, no host, no paths.
+        return {"ok": True, "service": "folderhost"}
 
     @app.api_route("/info", methods=["GET", "POST"])
     async def info(ip: str = Depends(require_token)) -> dict[str, Any]:

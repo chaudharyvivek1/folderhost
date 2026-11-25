@@ -340,20 +340,27 @@ def _line(char: str = "=") -> str:
 
 
 def render_handover(url: str, token: str, root: str, sandbox: str,
-                    confined: bool | None, exec_ok: bool, exec_detail: str) -> str:
+                    confined: bool | None, exec_ok: bool, exec_detail: str,
+                    show_token: bool = False) -> str:
     jail_note = {
         True: "terminal is confined to the folder",
         False: "terminal is NOT confined; the API still is",
         None: "confinement unknown",
     }[confined]
     status = "PASSED" if exec_ok else "FAILED"
+    # Printing the secret is what gets it pasted into chats and screenshots.
+    # Default to hiding it; the file it already lives in is named instead.
+    secret = token if show_token else f"<hidden, {len(token)} chars>"
+    token_line = (token if show_token
+                  else f"<hidden, {len(token)} chars> - in "
+                       f".folderhost{os.sep}ai-prompt.md")
     local_only = url.startswith(("http://127.0.0.1", "http://localhost"))
     body = [
         _line(),
         f"  FOLDERHOST {VERSION} - LIVE",
         _line(),
         f"  URL       {url}",
-        f"  TOKEN     {token}",
+        f"  TOKEN     {token_line}",
         f"  FOLDER    {root}",
         f"  SANDBOX   {sandbox}  ({jail_note})",
         "",
@@ -367,16 +374,16 @@ def render_handover(url: str, token: str, root: str, sandbox: str,
         "",
         "  --- paste these two lines into your AI ---------------------------",
         f"  URL:   {url}",
-        f"  Token: {token}",
+        f"  Token: {secret}",
         "  (keep them out of chats and screenshots: this pair is the key)",
         "  (.folderhost/ai-prompt.md already contains both, ready to paste)",
         "",
         "  --- run a command yourself (PowerShell) --------------------------",
-        f'  curl.exe -sS "{url}/exec" -H "Authorization: Bearer {token}" '
+        f'  curl.exe -sS "{url}/exec" -H "Authorization: Bearer {secret}" '
         '-H "Content-Type: application/json" -d "{\\"cmd\\":\\"dir\\"}"',
         "",
         "  --- the same, bash / macOS ---------------------------------------",
-        f"  curl -sS '{url}/exec' -H 'Authorization: Bearer {token}' \\",
+        f"  curl -sS '{url}/exec' -H 'Authorization: Bearer {secret}' \\",
         "       -H 'Content-Type: application/json' -d '{\"cmd\":\"ls -la\"}'",
         "",
         "  --- files written for you ----------------------------------------",
@@ -517,7 +524,8 @@ def run(args: argparse.Namespace) -> int:
     exec_ok, exec_detail = check_terminal(url, token)
     confined, sandbox = check_confined(url, token)
 
-    text = render_handover(url, token, str(root), sandbox, confined, exec_ok, exec_detail)
+    text = render_handover(url, token, str(root), sandbox, confined, exec_ok,
+                           exec_detail, show_token=args.show_token)
     print()
     print(text)
     write_handover(url, token, str(root), text)
@@ -932,6 +940,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="write a new password into .env (not printed) and exit")
     parser.add_argument("--show", action="store_true",
                         help="with --rotate: also print the new password")
+    parser.add_argument("--show-token", action="store_true",
+                        help="print the password in the handover box (it is hidden by default)")
     parser.add_argument("--verbose", action="store_true",
                         help="show all cloudflared output, not just the useful lines")
     args = parser.parse_args(argv)

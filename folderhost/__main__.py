@@ -51,7 +51,9 @@ def _parser() -> argparse.ArgumentParser:
     serve.add_argument("--port", type=int, default=None, help="bind port (default 8787)")
     serve.add_argument("--log-level", default="info")
 
-    sub.add_parser("token", help="print a fresh random token")
+    token_parser = sub.add_parser("token", help="print the password from .env")
+    token_parser.add_argument("--new", action="store_true",
+                              help="print a fresh random password instead (not saved)")
     sub.add_parser("check", help="validate the configuration and exit")
     return parser
 
@@ -92,7 +94,19 @@ def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
 
     if args.command == "token":
-        print(generate_token())
+        if getattr(args, "new", False):
+            print(generate_token())
+            return 0
+        from . import envfile
+        from .launcher import ENV_PATH
+
+        values = envfile.read(ENV_PATH)
+        token = values.get("FOLDERHOST_TOKEN", "")
+        if not token:
+            print(f"No FOLDERHOST_TOKEN in {ENV_PATH}.", file=sys.stderr)
+            print("Create one with:  python -m folderhost up", file=sys.stderr)
+            return 2
+        print(token)
         return 0
 
     try:
