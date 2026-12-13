@@ -464,6 +464,39 @@ is written. `if_mtime: 0` means "this file must not exist yet". Two writes insid
 one second are invisible to `if_mtime`, so there is `if_mtime_ns` at nanosecond
 precision - `POST /read` and `POST /stat` both return `mtime` and `mtime_ns`.
 
+## Safety notes
+
+Read these before you leave an agent running unattended.
+
+- **The token is the whole lock.** Whoever holds the URL and the token has a
+  shell on this computer. Keep the pair out of chats, screenshots and issue
+  reports; if it has been seen, rotate it: `python -m folderhost token`.
+- **The folder is a jail for the API, not for processes.** With
+  `FOLDERHOST_SANDBOX=none` - the default on Windows and macOS - a command can
+  read your whole profile. Use the Docker image or bubblewrap for anything you
+  would not hand a shell to.
+- **Nothing secret belongs inside the folder.** `.env` files, SSH keys, cloud
+  credentials and browser profiles are all one `POST /read` away from an agent.
+- **A quick tunnel URL is public and changes on every restart.** Anyone who
+  finds it still needs the token, but prefer a named tunnel with Cloudflare
+  Access in front for a second lock.
+- **Approvals are off by default.** Turn on `FOLDERHOST_APPROVALS=1` so
+  `/spawn` and `/delete` wait for a click; a default-on gate would have blocked
+  scripts that already worked.
+- **A spawned process is never sandboxed** - not even with bubblewrap - and it
+  outlives the request that started it. It shares the server's console, so
+  closing that terminal can take it down, and `FOLDERHOST_SPAWN_TTL` is the only
+  thing that stops it running for ever.
+- **Locks are advisory.** They stop an agent that asks; they do not stop one
+  that does not.
+- **The spawn log is agent-writable.** It lives inside the folder, so an agent
+  can truncate it. `FOLDERHOST_AUDIT_LOG` is the record that is not.
+- **Bind to `127.0.0.1`** unless you have TLS and a reason. `FOLDERHOST_HOST`
+  set to `0.0.0.0` puts a plaintext shell on your network.
+- **Turn it off when you are done.** `Ctrl+C` stops the server, the tunnel and
+  every process it spawned. An unattended server with a live token is a
+  standing invitation.
+
 ## Security model
 
 There are two separate promises here, and only one of them is free.
