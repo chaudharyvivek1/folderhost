@@ -99,6 +99,14 @@ FOLDERHOST_APPROVAL_DEFAULT=deny
 # The widget itself. 0 = do not serve /ui.
 FOLDERHOST_UI=1
 
+# Several agents, one folder. Give each its own token so the audit log and the
+# widget can name who did what. The main FOLDERHOST_TOKEN still works, as
+# "owner".
+# FOLDERHOST_TOKENS=alice:paste-a-token-here,bob:and-another-one
+# Advisory locks so two agents do not build the same tree at once.
+FOLDERHOST_LOCKS=1
+FOLDERHOST_LOCK_TTL=300
+
 # Long-running processes (docs/SPAWN.md). Off until you set it to 1.
 FOLDERHOST_ALLOW_SPAWN=0
 FOLDERHOST_MAX_PROCESSES=5
@@ -133,6 +141,8 @@ def ensure_env(path: Path = ENV_PATH, root: str | None = None,
             "FOLDERHOST_APPROVAL_TIMEOUT": "120",
             "FOLDERHOST_APPROVAL_DEFAULT": "deny",
             "FOLDERHOST_UI": "1",
+            "FOLDERHOST_LOCKS": "1",
+            "FOLDERHOST_LOCK_TTL": "300",
             "FOLDERHOST_ALLOW_SPAWN": "0",
             "FOLDERHOST_MAX_PROCESSES": "5",
             "FOLDERHOST_SPAWN_TTL": "3600",

@@ -188,6 +188,8 @@
         <span class="fh-count" id="fh-tabcount"></span></button>
       <button type="button" role="tab" id="tab-processes" data-tab="processes"
               aria-controls="pane-processes" aria-selected="false" tabindex="-1">Processes</button>
+      <button type="button" role="tab" id="tab-locks" data-tab="locks"
+              aria-controls="pane-locks" aria-selected="false" tabindex="-1">Locks</button>
       <button type="button" role="tab" id="tab-rules" data-tab="rules"
               aria-controls="pane-rules" aria-selected="false" tabindex="-1">Rules</button>
     </div>
@@ -199,6 +201,10 @@
       <div class="fh-pane" id="pane-processes" role="tabpanel" aria-labelledby="tab-processes" hidden>
         <div id="fh-procnote" class="fh-note" hidden></div>
         <div id="fh-processes"></div>
+      </div>
+      <div class="fh-pane" id="pane-locks" role="tabpanel" aria-labelledby="tab-locks" hidden>
+        <div id="fh-locknote" class="fh-note" hidden></div>
+        <div id="fh-locks"></div>
       </div>
       <div class="fh-pane" id="pane-rules" role="tabpanel" aria-labelledby="tab-rules" hidden>
         <dl id="fh-rules"></dl>
@@ -226,9 +232,11 @@
   var errBox = el('fh-err'), statusEl = el('fh-status'), statusText = el('fh-statustext');
   var apprList = el('fh-approvals'), procList = el('fh-processes');
   var procNote = el('fh-procnote'), rulesDl = el('fh-rules'), tabCount = el('fh-tabcount');
+  var lockList = el('fh-locks'), lockNote = el('fh-locknote');
 
   var token = readStore(TOKEN_KEY) || '';
-  var state = { open: false, tab: 'approvals', pending: [], procs: [], procMeta: null };
+  var state = { open: false, tab: 'approvals', pending: [], procs: [], procMeta: null,
+                locks: [], lockMeta: null };
   var rules = null;                 // last `rules` object seen from /approvals
   var busy = {};                    // ids with an action in flight
   var rows = { appr: {}, proc: {} };  // id -> cached nodes, so polls update in place
@@ -330,6 +338,38 @@
       state.procMeta = { max: data.max, enabled: data.enabled, ttl_s: data.ttl_s, log_bytes: data.log_bytes };
       renderProcesses();
     });
+  }
+
+  function pollLocks() {
+    return api('/locks', {}).then(function (data) {
+      state.locks = Array.isArray(data.locks) ? data.locks : [];
+      state.lockMeta = { enabled: data.enabled, ttl_s: data.ttl_s, agent: data.agent };
+      renderLocks();
+    });
+  }
+
+  function renderLocks() {
+    var list = state.locks || [], m = state.lockMeta || {};
+    lockNote.hidden = false;
+    lockNote.textContent = m.enabled === false
+      ? 'locks are disabled on this server'
+      : 'default lease ' + fmtDur(m.ttl_s || 0) + ' · a lock covers everything under its path';
+    lockList.textContent = '';
+    if (!list.length) {
+      lockList.appendChild(node('div', 'fh-empty', 'Nothing is locked.'));
+      return;
+    }
+    for (var i = 0; i < list.length; i++) {
+      var l = list[i];
+      var row = node('div', 'fh-row');
+      var top = node('div', 'fh-top');
+      top.appendChild(node('span', 'fh-route', '/' + String(l.path || '.')));
+      top.appendChild(node('span', 'fh-age', fmtDur(l.expires_in_s) + ' left'));
+      row.appendChild(top);
+      var who = (l.agent || 'owner') + (l.note ? ' — ' + l.note : '');
+      row.appendChild(node('div', 'fh-sum', who));
+      lockList.appendChild(row);
+    }
   }
 
   /* ---------------- approvals ---------------- */
@@ -564,6 +604,11 @@
     }
     body.scrollTop = 0;
     if (name === 'rules') renderRules();
+    if (name === 'locks' && token) {
+      if (state.locks.length) renderLocks();
+      pollLocks().then(function () { setConnected(true); })
+        .catch(function (e) { setConnected(false); setError(e.message); });
+    }
     if (name === 'processes' && token) {
       if (state.procs.length) renderProcesses();
       pollProcesses().then(function () { setConnected(true); })

@@ -293,6 +293,9 @@ the agent inside the folder.
 | `GET` | `/ui` | the approval + processes widget (no token; it asks for one) |
 | `POST` | `/approvals` | pending approvals and the active rules |
 | `POST` | `/decide` | allow or deny one approval |
+| `POST` | `/lock` | take a short lease on a path |
+| `POST` | `/unlock` | release one you hold |
+| `POST` | `/locks` | everything currently locked |
 | `POST` | `/read` | read a file (text or base64) |
 | `POST` | `/write` | create / overwrite / append |
 | `POST` | `/list` | walk a directory |
@@ -406,6 +409,44 @@ you already have. `FOLDERHOST_UI=0` stops `/ui` being served at all.
 
 Full rules and examples: [docs/PERMISSIONS.md](docs/PERMISSIONS.md).
 
+## Several agents, one folder
+
+One token means every agent looks the same in the audit log, and `/write`
+overwrites whatever the other one just wrote. Two additions fix that.
+
+**Named tokens.** Each agent gets its own credential, and everything the server
+records names who did it:
+
+```bash
+FOLDERHOST_TOKENS=alice:tok-alice-xxxxxxxx,bob:tok-bob-xxxxxxxx
+```
+
+The main `FOLDERHOST_TOKEN` still works and is recorded as `owner`. The audit
+log gains an `agent` field; the approvals list and `/processes` show it too.
+
+**Advisory locks.** A short lease on a path, so two agents do not build the same
+tree at once:
+
+```bash
+curl -sS $URL/lock -H "Authorization: Bearer $TOK" \
+  -H "Content-Type: application/json" -d '{"path":"src","ttl_s":300,"note":"running tests"}'
+```
+
+A lock on a folder covers everything under it, expires on its own
+(`FOLDERHOST_LOCK_TTL`, five minutes by default), and makes `/write`, `/delete`
+and `/move` answer `423 Locked` for anyone else. The holder is never blocked.
+`POST /locks` lists them; the widget has a **Locks** tab that does the same.
+
+**Optimistic writes.** Pass the mtime you last saw and a stale write becomes an
+error instead of a silent overwrite:
+
+```json
+{"path": "src/app.py", "content": "...", "if_mtime": 1765000000}
+```
+
+If the file changed in between, you get `409` with the current mtime and nothing
+is written. `if_mtime: 0` means "this file must not exist yet".
+
 ## Security model
 
 There are two separate promises here, and only one of them is free.
@@ -496,6 +537,9 @@ Everything is an environment variable (or a CLI flag for `--root`, `--token`,
 | `FOLDERHOST_DENY_CMDS` | unset | regexes refused outright |
 | `FOLDERHOST_APPROVAL_IPS` | unset | who may click; empty means any token holder |
 | `FOLDERHOST_UI` | `1` | serve the widget at `/ui` |
+| `FOLDERHOST_TOKENS` | unset | `name:token` pairs, one per agent |
+| `FOLDERHOST_LOCKS` | `1` | enable `/lock`, `/unlock`, `/locks` |
+| `FOLDERHOST_LOCK_TTL` | `300` | default lease length in seconds |
 | `FOLDERHOST_AUDIT_LOG` | unset | JSONL file, one line per action |
 | `FOLDERHOST_AUDIT_MAX_BYTES` | `10485760` | rotate the audit log past this size |
 | `FOLDERHOST_SHELL` | `bash` | shell used for `cmd` |
