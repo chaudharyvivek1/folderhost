@@ -1,0 +1,734 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>folderhost — approvals</title>
+<style>
+  :root {
+    --bg:#0b0d10; --card:#14181d; --card2:#101418; --line:rgba(255,255,255,.08);
+    --tx:#e6edf3; --mu:#8b949e; --mint:#6ee7b7; --blue:#7dd3fc; --amber:#e3b341; --red:#f87171;
+    --mono:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  .fh, .fh * { box-sizing: border-box; }
+  .fh { font:14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Ubuntu, sans-serif;
+        color:var(--tx); -webkit-font-smoothing:antialiased; }
+  .fh button { font: inherit; color: inherit; }
+  .fh button:focus-visible, .fh input:focus-visible { outline:2px solid var(--blue); outline-offset:2px; }
+
+  /* ---- floating icon ---- */
+  #fh-fab {
+    position:fixed; right:18px; top:50%; transform:translateY(-50%); width:46px; height:46px;
+    padding:0; border-radius:50%; background:var(--card); border:1px solid var(--line); color:var(--tx);
+    display:grid; place-items:center; cursor:grab; touch-action:none; user-select:none; -webkit-user-select:none;
+    box-shadow:0 8px 24px rgba(0,0,0,.45), 0 1px 0 rgba(255,255,255,.04) inset; z-index:2147483000;
+    transition:border-color .15s ease, background .15s ease;
+  }
+  #fh-fab:hover { border-color:rgba(255,255,255,.2); background:#171c22; }
+  #fh-fab.dragging { cursor:grabbing; transition:none; }
+  #fh-fab[aria-expanded="true"] { border-color:rgba(110,231,183,.45); }
+  #fh-fab svg { width:20px; height:20px; display:block; }
+  #fh-badge {
+    position:absolute; top:-5px; right:-5px; min-width:19px; height:19px; padding:0 5px; border-radius:10px;
+    background:var(--amber); color:#14181d; font-size:11px; font-weight:700; line-height:19px; text-align:center;
+    border:2px solid var(--bg); font-variant-numeric:tabular-nums;
+  }
+  /* [hidden] must beat the display:flex/block rules below, hence the ids */
+  #fh-panel[hidden], #fh-badge[hidden], .fh-tabs[hidden], .fh-pane[hidden], .fh-err[hidden] { display: none !important; }
+
+  /* ---- panel ---- */
+  #fh-panel {
+    position:fixed; width:400px; max-width:calc(100vw - 24px); background:var(--card);
+    border:1px solid var(--line); border-radius:16px; overflow:hidden; z-index:2147483001;
+    display:flex; flex-direction:column; animation:fhin .12s ease-out;
+    box-shadow:0 22px 60px rgba(0,0,0,.6), 0 1px 0 rgba(255,255,255,.04) inset;
+  }
+  @keyframes fhin { from { opacity:0; transform:translateY(4px) } to { opacity:1; transform:none } }
+  @media (prefers-reduced-motion: reduce) { #fh-panel { animation: none } }
+
+  .fh-head { display:flex; align-items:center; gap:10px; padding:15px 16px 13px; border-bottom:1px solid var(--line); }
+  .fh-head h2 { margin:0; font-size:14px; font-weight:600; letter-spacing:-.01em; }
+  .fh-sub { display:block; font-size:11px; color:var(--mu); font-weight:500;
+            letter-spacing:.1em; text-transform:uppercase; margin-top:2px; }
+  .fh-x { margin-left:auto; width:28px; height:28px; padding:0; border-radius:8px; display:grid;
+          place-items:center; background:transparent; border:1px solid transparent; cursor:pointer;
+          color:var(--mu); font-size:16px; line-height:1; }
+  .fh-x:hover { color:var(--tx); background:rgba(255,255,255,.05); border-color:var(--line); }
+
+  .fh-tabs { display:flex; gap:2px; padding:0 12px; border-bottom:1px solid var(--line); }
+  .fh-tabs button { appearance:none; background:none; border:0; border-bottom:2px solid transparent;
+                    padding:10px 9px 9px; font-size:12.5px; color:var(--mu); cursor:pointer; margin-bottom:-1px; }
+  .fh-tabs button:hover, .fh-tabs button[aria-selected="true"] { color:var(--tx); }
+  .fh-tabs button[aria-selected="true"] { border-bottom-color:var(--mint); }
+  .fh-count { color:var(--mu); font-size:11px; font-variant-numeric:tabular-nums; }
+
+  .fh-body { flex:1 1 auto; min-height:0; overflow:auto; overscroll-behavior:contain; padding:2px 16px 6px; }
+  .fh-empty { color:var(--mu); font-size:13px; padding:26px 0 28px; text-align:center; }
+  .fh-note { color:var(--mu); font-size:11.5px; font-family:var(--mono);
+             padding:9px 0 3px; border-bottom:1px solid var(--line); }
+
+  /* ---- rows ---- */
+  .fh-row { padding:12px 0 13px; border-bottom:1px solid var(--line); }
+  .fh-row:last-child { border-bottom: 0; }  .fh-row.done { opacity: .45; }
+  .fh-top { display:flex; align-items:baseline; gap:8px; }
+  .fh-route { font-family:var(--mono); font-size:12px; color:var(--blue); }
+  .fh-age { margin-left:auto; font-family:var(--mono); font-size:11px; color:var(--mu);
+            font-variant-numeric:tabular-nums; }
+  .fh-sum { font-size:13px; margin:4px 0 6px; line-height:1.45; word-break:break-word; }
+  .fh-meta { display:flex; flex-wrap:wrap; gap:4px 10px; font-family:var(--mono);
+             font-size:11px; color:var(--mu); }
+  .fh-meta .warn, .fh-cd.warn { color:var(--amber); }
+  .fh-acts { display:flex; gap:7px; margin-top:9px; }
+
+  .fh-btn { appearance:none; background:rgba(255,255,255,.04); border:1px solid var(--line); color:var(--tx);
+            border-radius:8px; padding:5px 12px; font-size:12.5px; cursor:pointer;
+            transition:background .12s ease, border-color .12s ease; }
+  .fh-btn:hover:not(:disabled) { background:rgba(255,255,255,.09); border-color:rgba(255,255,255,.18); }
+  .fh-btn:disabled { opacity:.45; cursor:default; }
+  .fh-btn.allow { border-color:rgba(110,231,183,.3); color:var(--mint); }
+  .fh-btn.allow:hover:not(:disabled) { background:rgba(110,231,183,.12); border-color:rgba(110,231,183,.5); }
+  .fh-btn.deny:hover:not(:disabled) { color:var(--red); border-color:rgba(248,113,113,.4); }
+  .fh-btn.sm { padding:4px 10px; font-size:11.5px; }
+  /* ---- rules ---- */
+  #fh-rules { margin:4px 0 6px; }
+  #fh-rules dt { font-size:11px; letter-spacing:.09em; text-transform:uppercase;
+                 color:var(--mu); font-weight:600; margin-top:15px; }
+  #fh-rules dd { margin:5px 0 0; font-size:13px; line-height:1.5; }
+  #fh-rules dd.mono { font-family:var(--mono); font-size:12px; white-space:pre-wrap;
+                      word-break:break-word; color:#c3ccd6; }
+
+  /* ---- token form ---- */
+  .fh-auth { padding:18px 16px 20px; }
+  .fh-auth p { margin:0 0 14px; color:var(--mu); font-size:13px; line-height:1.55; }
+  .fh-auth label { display:block; font-size:11px; letter-spacing:.09em; text-transform:uppercase;
+                   color:var(--mu); font-weight:600; margin-bottom:6px; }
+  .fh-line { display:flex; gap:8px; }
+  .fh-auth input { flex:1 1 auto; min-width:0; background:var(--card2); border:1px solid var(--line);
+                   border-radius:8px; padding:8px 10px; color:var(--tx);
+                   font-family:var(--mono); font-size:13px; }
+  .fh-auth input::placeholder { color:#5b6673; }
+  .fh-auth .fh-line .fh-btn { flex:none; }
+  .fh-auth code { font-family:var(--mono); font-size:12px; background:rgba(255,255,255,.05);
+                  border:1px solid var(--line); border-radius:6px; padding:1px 5px; }
+  /* ---- footer ---- */
+  .fh-foot { border-top:1px solid var(--line); padding:9px 16px 10px; background:var(--card2); }
+  .fh-err { color:var(--red); font-size:11.5px; line-height:1.45; padding-bottom:7px;
+            border-bottom:1px solid rgba(248,113,113,.35); margin-bottom:8px; word-break:break-word; }
+  .fh-status { display:inline-flex; align-items:center; gap:7px; font-size:11.5px;
+               color:var(--mu); letter-spacing:.04em; }
+  .fh-status i { width:7px; height:7px; border-radius:50%; background:#5b6673; flex:none; }
+  .fh-status.on i { background:var(--mint); box-shadow:0 0 0 3px rgba(110,231,183,.14); }
+  .fh-status.on { color:#a9b4c0; }
+
+  /* ---- the page behind the widget ---- */
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    background: radial-gradient(1100px 620px at 18% 0%, #16324f 0%, #0a1020 55%, #05070c 100%);
+    color: #e8edf7;
+    font-family: ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
+  }
+  .fh-stage { min-height: 100vh; display: grid; place-items: center; padding: 40px; box-sizing: border-box; }
+  .fh-hint { max-width: 520px; text-align: center; }
+  .fh-hint .fh-kicker {
+    font-size: 12px; letter-spacing: .16em; text-transform: uppercase;
+    color: #8fa6cc; display: inline-flex; align-items: center; gap: 8px;
+  }
+  .fh-hint .fh-kicker::before {
+    content: ""; width: 9px; height: 9px; border-radius: 50%;
+    background: #38d39f; box-shadow: 0 0 12px #38d39f;
+  }
+  .fh-hint h1 { margin: 16px 0 10px; font-size: 30px; letter-spacing: -.02em; font-weight: 600; }
+  .fh-hint p { margin: 0; color: #8fa6cc; font-size: 14px; line-height: 1.7; }
+  .fh-hint code { font-family: var(--mono, ui-monospace, monospace); font-size: 12.5px; color: #c9d6ec; }
+</style>
+</head>
+<body>
+<div class="fh-stage">
+  <div class="fh-hint">
+    <span class="fh-kicker">folderhost</span>
+    <h1>Approvals</h1>
+    <p>Click the circle on the right to see what is waiting, what is running, and
+       the rules in force. This page can sit in a background tab; the badge keeps
+       counting.</p>
+  </div>
+</div>
+<div class="fh" id="fh-root">
+  <button id="fh-fab" type="button" aria-label="Approvals and processes"
+          aria-haspopup="dialog" aria-expanded="false" aria-controls="fh-panel">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"
+         stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M12 3.2 19 6v5.4c0 4.3-2.9 7.5-7 9.4-4.1-1.9-7-5.1-7-9.4V6z"/>
+      <path d="M8.9 12.1 11.3 14.4 15.2 10"/>
+    </svg>
+    <span id="fh-badge" hidden aria-hidden="true">0</span>
+  </button>
+
+  <section id="fh-panel" role="dialog" aria-label="Approvals and processes" hidden>
+    <header class="fh-head">
+      <div>
+        <span class="fh-sub">folderhost</span>
+        <h2>Approvals &amp; processes</h2>
+      </div>
+      <button class="fh-x" id="fh-close" type="button" aria-label="Close panel">&#215;</button>
+    </header>
+
+    <div class="fh-auth" id="fh-auth" hidden>
+      <p>This panel talks to the folderhost API. Paste the token from
+        <code>.folderhost/ai-prompt.md</code> to continue.</p>
+      <label for="fh-token">Token</label>
+      <div class="fh-line">
+        <input id="fh-token" type="password" autocomplete="off" spellcheck="false" placeholder="FOLDERHOST_TOKEN">
+        <button class="fh-btn allow" id="fh-save" type="button">Save</button>
+      </div>
+    </div>
+
+    <div class="fh-tabs" id="fh-tabs" role="tablist" aria-label="Sections" hidden>
+      <button type="button" role="tab" id="tab-approvals" data-tab="approvals"
+              aria-controls="pane-approvals" aria-selected="true">Approvals
+        <span class="fh-count" id="fh-tabcount"></span></button>
+      <button type="button" role="tab" id="tab-processes" data-tab="processes"
+              aria-controls="pane-processes" aria-selected="false" tabindex="-1">Processes</button>
+      <button type="button" role="tab" id="tab-rules" data-tab="rules"
+              aria-controls="pane-rules" aria-selected="false" tabindex="-1">Rules</button>
+    </div>
+
+    <div class="fh-body" id="fh-body" hidden>
+      <div class="fh-pane" id="pane-approvals" role="tabpanel" aria-labelledby="tab-approvals">
+        <div id="fh-approvals"></div>
+      </div>
+      <div class="fh-pane" id="pane-processes" role="tabpanel" aria-labelledby="tab-processes" hidden>
+        <div id="fh-procnote" class="fh-note" hidden></div>
+        <div id="fh-processes"></div>
+      </div>
+      <div class="fh-pane" id="pane-rules" role="tabpanel" aria-labelledby="tab-rules" hidden>
+        <dl id="fh-rules"></dl>
+      </div>
+    </div>
+
+    <footer class="fh-foot">
+      <div class="fh-err" id="fh-err" role="status" hidden></div>
+      <span class="fh-status" id="fh-status"><i></i><span id="fh-statustext">connecting</span></span>
+    </footer>
+  </section>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  var TOKEN_KEY = 'folderhost.token', POS_KEY = 'folderhost.pos';
+  var GAP = 14, EDGE = 8, PANEL_EDGE = 12;
+  var el = function (id) { return document.getElementById(id); };
+
+  var fab = el('fh-fab'), panel = el('fh-panel'), badge = el('fh-badge');
+  var tabs = el('fh-tabs'), body = el('fh-body'), auth = el('fh-auth');
+  var tokenInput = el('fh-token'), saveBtn = el('fh-save'), closeBtn = el('fh-close');
+  var errBox = el('fh-err'), statusEl = el('fh-status'), statusText = el('fh-statustext');
+  var apprList = el('fh-approvals'), procList = el('fh-processes');
+  var procNote = el('fh-procnote'), rulesDl = el('fh-rules'), tabCount = el('fh-tabcount');
+
+  var token = readStore(TOKEN_KEY) || '';
+  var state = { open: false, tab: 'approvals', pending: [], procs: [], procMeta: null };
+  var rules = null;                 // last `rules` object seen from /approvals
+  var busy = {};                    // ids with an action in flight
+  var rows = { appr: {}, proc: {} };  // id -> cached nodes, so polls update in place
+  var drag = null, suppressClick = false;
+
+  // localStorage throws in some private-mode configurations, so every access is guarded
+  function readStore(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function writeStore(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* private mode */ } }
+  function dropStore(k) { try { localStorage.removeItem(k); } catch (e) { /* ignore */ } }
+  function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+
+  // 90 -> "1m 30s", 3900 -> "1h 5m"
+  function fmtDur(sec) {
+    var s = Math.max(0, Math.round(Number(sec) || 0));
+    if (s < 60) return s + 's';
+    var m = Math.floor(s / 60);
+    if (m < 60) return m + 'm ' + (s % 60) + 's';
+    return Math.floor(m / 60) + 'h ' + (m % 60) + 'm';
+  }
+
+  function node(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = String(text);
+    return n;
+  }
+
+  /* ---------------- transport ---------------- */
+
+  // Every call is a same-origin POST with the bearer token. A 401 means the
+  // token is gone or rotated: drop it and bring the form back.
+  function api(path, payload) {
+    return fetch(path, {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+      body: JSON.stringify(payload || {})
+    }).then(function (res) {
+      return res.text().then(function (raw) {
+        var data = {};
+        try { data = raw ? JSON.parse(raw) : {}; } catch (e) { data = {}; }
+        if (res.status === 401) { forgetToken('token rejected — paste it again'); throw new Error('token rejected'); }
+        if (!res.ok) {
+          var detail = data && data.detail;
+          throw new Error(detail ? String(detail) : 'request failed (' + res.status + ')');
+        }
+        return data;
+      });
+    }, function () { throw new Error('cannot reach the server'); });
+  }
+
+  function forgetToken(msg) {
+    token = '';
+    dropStore(TOKEN_KEY);
+    state.pending = []; state.procs = []; state.procMeta = null;
+    rows.appr = {}; rows.proc = {};
+    apprList.textContent = ''; procList.textContent = '';
+    updateBadge();
+    setConnected(false);
+    renderAuth();
+    setError(msg || '');
+  }
+
+  /* ---------------- polling ---------------- */
+
+  // A chained timer, not setInterval: the delay depends on whether the panel is
+  // open (2s) or closed (8s), and switching tabs or closing must take effect on
+  // the next cycle. One poll is in flight at a time; the chain never overlaps.
+  var pollTimer = null, ticking = false;
+  function pollDelay() { return state.open ? 2000 : 8000; }
+  function schedule() { clearTimeout(pollTimer); pollTimer = setTimeout(tick, pollDelay()); }
+
+  function tick() {
+    if (!token) { schedule(); return; }      // form is showing, nothing to ask for
+    if (ticking) { schedule(); return; }
+    ticking = true;
+    var jobs = [pollApprovals()];
+    if (state.open && state.tab === 'processes') jobs.push(pollProcesses());
+    Promise.all(jobs).then(function () {
+      setConnected(true); setError('');
+    }).catch(function (err) {
+      setConnected(false); setError(err && err.message ? err.message : 'request failed');
+    }).then(function () { ticking = false; schedule(); });
+  }
+
+  function pollApprovals() {
+    return api('/approvals', {}).then(function (data) {
+      state.pending = Array.isArray(data.pending) ? data.pending : [];
+      if (data.rules) rules = data.rules;
+      renderApprovals(); updateBadge();
+      if (state.tab === 'rules') renderRules();
+    });
+  }
+
+  function pollProcesses() {
+    return api('/processes', {}).then(function (data) {
+      state.procs = Array.isArray(data.processes) ? data.processes : [];
+      state.procMeta = { max: data.max, enabled: data.enabled, ttl_s: data.ttl_s, log_bytes: data.log_bytes };
+      renderProcesses();
+    });
+  }
+
+  /* ---------------- approvals ---------------- */
+
+  function pendingSorted() {
+    // newest first: the server's own age, with created_at breaking ties
+    return state.pending.slice().sort(function (a, b) {
+      var d = (Number(a.age_s) || 0) - (Number(b.age_s) || 0);
+      return d !== 0 ? d : (Number(b.created_at) || 0) - (Number(a.created_at) || 0);
+    });
+  }
+
+  function buildApprovalRow(item) {
+    var row = node('div', 'fh-row');
+    row.setAttribute('data-id', item.id);
+    var top = node('div', 'fh-top');
+    var route = node('span', 'fh-route'), age = node('span', 'fh-age');
+    top.appendChild(route); top.appendChild(age);
+    var sum = node('div', 'fh-sum');
+    var meta = node('div', 'fh-meta');
+    var ip = node('span'), cd = node('span', 'fh-cd');
+    meta.appendChild(ip); meta.appendChild(cd);
+    var acts = node('div', 'fh-acts');
+    var allow = node('button', 'fh-btn allow', 'Allow'); allow.type = 'button';
+    var deny = node('button', 'fh-btn deny', 'Deny'); deny.type = 'button';
+    allow.addEventListener('click', function () { decide(item.id, true); });
+    deny.addEventListener('click', function () { decide(item.id, false); });
+    acts.appendChild(allow); acts.appendChild(deny);
+    row.appendChild(top); row.appendChild(sum); row.appendChild(meta); row.appendChild(acts);
+    return { el: row, route: route, age: age, sum: sum, ip: ip, cd: cd, allow: allow, deny: deny };
+  }
+
+  function renderApprovals() {
+    var items = pendingSorted(), seen = {};
+    for (var i = 0; i < items.length; i++) {
+      var it = items[i], id = String(it.id);
+      seen[id] = true;
+      var r = rows.appr[id] || (rows.appr[id] = buildApprovalRow(it));
+      // re-base the counters every poll: server values are the truth, local
+      // elapsed time fills the gap between polls
+      r.t0 = Date.now();
+      r.baseAge = Number(it.age_s) || 0;
+      r.exp = Number(it.expires_in_s) || 0;
+      r.route.textContent = '/' + String(it.route || '?').replace(/^\//, '');
+      r.sum.textContent = it.summary || '(no summary)';
+      r.ip.textContent = 'ip ' + (it.ip || 'unknown');
+      r.allow.disabled = !!busy[id];
+      r.deny.disabled = !!busy[id];
+      if (apprList.children[i] !== r.el) apprList.insertBefore(r.el, apprList.children[i] || null);
+      tickApprovalRow(r);
+    }
+    for (var key in rows.appr) {
+      if (!seen[key]) { rows.appr[key].el.remove(); delete rows.appr[key]; }
+    }
+    var empty = apprList.querySelector('.fh-empty');
+    if (!items.length) {
+      if (!empty) apprList.appendChild(node('div', 'fh-empty', 'Nothing is waiting for you.'));
+    } else if (empty) { empty.remove(); }
+    tabCount.textContent = items.length ? '(' + items.length + ')' : '';
+  }
+
+  // A 1s ticker while the panel is open, so ages climb and countdowns fall
+  // smoothly between the 2s polls (which only re-base the numbers).
+  var tickTimer = null;
+  function startTicker() {
+    if (tickTimer) return;
+    tickTimer = setInterval(function () { for (var k in rows.appr) tickApprovalRow(rows.appr[k]); }, 1000);
+  }
+  function stopTicker() { clearInterval(tickTimer); tickTimer = null; }
+
+  function tickApprovalRow(r) {
+    var elapsed = (Date.now() - r.t0) / 1000;
+    r.age.textContent = fmtDur(r.baseAge + elapsed);
+    var left = Math.max(0, r.exp - elapsed);
+    r.cd.textContent = left > 0 ? 'auto-deny in ' + fmtDur(left) : 'expiring';
+    r.cd.className = left > 0 ? 'fh-cd' : 'fh-cd warn';
+  }
+
+  function decide(id, allow) {
+    if (busy[id]) return;
+    busy[id] = true;
+    var r = rows.appr[id];
+    if (r) { r.allow.disabled = true; r.deny.disabled = true; }
+    api('/decide', { id: id, allow: !!allow })
+      .then(function () { return pollApprovals(); })
+      .then(function () { setConnected(true); setError(''); })
+      .catch(function (err) { setConnected(false); setError(err.message || 'could not decide'); })
+      .then(function () {
+        delete busy[id];
+        var row = rows.appr[id];
+        if (row) { row.allow.disabled = false; row.deny.disabled = false; }
+      });
+  }
+
+  /* ---------------- processes ---------------- */
+
+  function buildProcRow(p) {
+    var row = node('div', 'fh-row');
+    row.setAttribute('data-id', p.id);
+    var top = node('div', 'fh-top');
+    var name = node('span', 'fh-route'), st = node('span', 'fh-age');
+    top.appendChild(name); top.appendChild(st);
+    var cmd = node('div', 'fh-sum');
+    var meta = node('div', 'fh-meta');
+    var pid = node('span'), age = node('span'), ttl = node('span'), exit = node('span', 'warn');
+    meta.appendChild(pid); meta.appendChild(age); meta.appendChild(ttl); meta.appendChild(exit);
+    var acts = node('div', 'fh-acts');
+    var stop = node('button', 'fh-btn sm', 'Stop'); stop.type = 'button';
+    stop.addEventListener('click', function () { stopProc(p.id); });
+    acts.appendChild(stop);
+    row.appendChild(top); row.appendChild(cmd); row.appendChild(meta); row.appendChild(acts);
+    return { el: row, name: name, st: st, cmd: cmd, pid: pid, age: age, ttl: ttl, exit: exit, stop: stop };
+  }
+
+  function renderProcesses() {
+    var list = state.procs.slice().sort(function (a, b) {
+      if (!!a.running !== !!b.running) return a.running ? -1 : 1;
+      return (Number(b.started_at) || 0) - (Number(a.started_at) || 0);
+    });
+    var seen = {}, m = state.procMeta || {};
+    procNote.hidden = false;
+    if (m.enabled === false) {
+      procNote.textContent = 'spawning is disabled · running processes can still be stopped';
+    } else {
+      var bits = [];
+      if (m.max != null) bits.push('max ' + m.max);
+      if (m.ttl_s != null) bits.push('ttl ' + fmtDur(m.ttl_s));
+      if (m.log_bytes != null) bits.push('logs ' + Math.round(m.log_bytes / 1024) + ' KB');
+      procNote.textContent = bits.join(' · ');
+    }
+
+    for (var i = 0; i < list.length; i++) {
+      var p = list[i], id = String(p.id);
+      seen[id] = true;
+      var r = rows.proc[id] || (rows.proc[id] = buildProcRow(p));
+      var finished = !p.running && p.exit_code != null;
+      r.name.textContent = p.name || id;
+      r.st.textContent = p.running ? 'running' : (finished ? 'exit ' + p.exit_code : 'stopped');
+      r.cmd.textContent = p.cmd || '';
+      r.pid.textContent = p.pid != null ? 'pid ' + p.pid : 'pid —';
+      r.age.textContent = 'age ' + fmtDur(p.age_s);
+      r.ttl.textContent = 'ttl ' + fmtDur(p.ttl_s);
+      r.ttl.className = p.expired && p.running ? 'warn' : '';
+      r.exit.textContent = finished ? 'exit ' + p.exit_code : '';
+      r.exit.hidden = !finished;
+      r.el.classList.toggle('done', !p.running);
+      r.stop.hidden = !p.running;
+      r.stop.disabled = !!busy[id];
+      if (procList.children[i] !== r.el) procList.insertBefore(r.el, procList.children[i] || null);
+    }
+    for (var key in rows.proc) {
+      if (!seen[key]) { rows.proc[key].el.remove(); delete rows.proc[key]; }
+    }
+    var empty = procList.querySelector('.fh-empty');
+    if (!list.length) {
+      if (!empty) procList.appendChild(node('div', 'fh-empty', 'Nothing has been started yet.'));
+    } else if (empty) { empty.remove(); }
+  }
+
+  function stopProc(id) {
+    if (busy[id]) return;
+    busy[id] = true;
+    var r = rows.proc[id];
+    if (r) r.stop.disabled = true;
+    api('/kill', { id: id, force: false })
+      .then(function () { return pollProcesses(); })
+      .then(function () { setConnected(true); setError(''); })
+      .catch(function (err) { setConnected(false); setError(err.message || 'could not stop process'); })
+      .then(function () {
+        delete busy[id];
+        var row = rows.proc[id];
+        if (row) row.stop.disabled = false;
+      });
+  }
+
+  /* ---------------- rules ---------------- */
+
+  function pair(term, value, mono) {
+    rulesDl.appendChild(node('dt', null, term));
+    rulesDl.appendChild(node('dd', mono ? 'mono' : null, value));
+  }
+
+  function renderRules() {
+    rulesDl.textContent = '';
+    if (!rules) { rulesDl.appendChild(node('div', 'fh-empty', 'Rules arrive with the first poll.')); return; }
+    var routes = (rules.approve_routes || []).map(function (x) { return '/' + String(x).replace(/^\//, ''); });
+    pair('Routes needing approval', routes.length ? routes.join(', ') : 'none', true);
+    pair('Approval timeout', rules.timeout_s != null ? fmtDur(rules.timeout_s) : 'not set');
+    pair('If nobody answers', rules.default ? String(rules.default) : 'not set');
+    pair('Command allow patterns', (rules.allow_cmds || []).length ? rules.allow_cmds.join('\n') : 'none listed', true);
+    pair('Command deny patterns', (rules.deny_cmds || []).length ? rules.deny_cmds.join('\n') : 'none listed', true);
+    pair('IPs that may approve', (rules.allowed_ips || []).length ? rules.allowed_ips.join(', ') : 'none listed', true);
+  }
+
+  /* ---------------- chrome ---------------- */
+
+  function updateBadge() {
+    var n = state.pending.length;
+    badge.textContent = n > 99 ? '99+' : String(n);
+    badge.hidden = n === 0;
+    fab.setAttribute('aria-label', 'Approvals and processes' + (n ? ', ' + n + ' pending' : ''));
+  }
+
+  function setConnected(ok) {
+    statusEl.classList.toggle('on', !!ok);
+    statusText.textContent = ok ? 'connected' : 'disconnected';
+  }
+
+  function setError(msg) {
+    errBox.textContent = msg || '';
+    errBox.hidden = !msg;
+    placePanel();
+  }
+
+  function renderAuth() {
+    var needs = !token;
+    auth.hidden = !needs; tabs.hidden = needs; body.hidden = needs;
+    if (needs) { tokenInput.value = ''; tokenInput.focus(); }
+  }
+
+  function selectTab(name) {
+    state.tab = name;
+    var btns = tabs.querySelectorAll('[role="tab"]');
+    for (var i = 0; i < btns.length; i++) {
+      var t = btns[i].getAttribute('data-tab'), on = t === name;
+      btns[i].setAttribute('aria-selected', on ? 'true' : 'false');
+      btns[i].tabIndex = on ? 0 : -1;
+      el('pane-' + t).hidden = !on;
+    }
+    body.scrollTop = 0;
+    if (name === 'rules') renderRules();
+    if (name === 'processes' && token) {
+      if (state.procs.length) renderProcesses();
+      pollProcesses().then(function () { setConnected(true); })
+        .catch(function (e) { setConnected(false); setError(e.message); });
+    }
+    placePanel();
+  }
+
+  function openPanel() {
+    state.open = true;
+    panel.hidden = false;
+    fab.setAttribute('aria-expanded', 'true');
+    renderAuth();
+    if (token) { renderApprovals(); if (state.tab === 'processes') renderProcesses(); }
+    placePanel();
+    startTicker();
+    tick();                       // refresh at once; the 2s cadence takes over after
+  }
+
+  function closePanel(restoreFocus) {
+    state.open = false;
+    panel.hidden = true;
+    fab.setAttribute('aria-expanded', 'false');
+    if (restoreFocus !== false) fab.focus();
+    stopTicker();
+    schedule();
+  }
+
+  fab.addEventListener('click', function () {
+    if (suppressClick) { suppressClick = false; return; }   // that click was a drag
+    if (state.open) closePanel(false); else openPanel();
+  });
+  closeBtn.addEventListener('click', function () { closePanel(true); });
+
+  tabs.addEventListener('click', function (e) {
+    var b = e.target.closest('[role="tab"]');
+    if (b) selectTab(b.getAttribute('data-tab'));
+  });
+
+  tabs.addEventListener('keydown', function (e) {
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+    var order = ['approvals', 'processes', 'rules'];
+    var i = order.indexOf(state.tab);
+    var next = order[(i + (e.key === 'ArrowRight' ? 1 : order.length - 1)) % order.length];
+    selectTab(next);
+    tabs.querySelector('[data-tab="' + next + '"]').focus();
+    e.preventDefault();
+  });
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && state.open) { e.preventDefault(); closePanel(true); }
+  });
+
+  saveBtn.addEventListener('click', function () {
+    var v = tokenInput.value.trim();
+    if (!v) { setError('paste the token first'); tokenInput.focus(); return; }
+    token = v;
+    writeStore(TOKEN_KEY, v);
+    tokenInput.value = '';
+    setError('');
+    renderAuth();
+    openPanel();
+  });
+  tokenInput.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') { e.preventDefault(); saveBtn.click(); }
+  });
+
+  /* ---------------- drag ---------------- */
+  // Pointer events only. On pointerdown we record the offset of the pointer
+  // inside the button; each move places the button at pointer minus that offset,
+  // so the icon stays under the same spot on the cursor. A movement under 4px
+  // is treated as a click, not a drag.
+
+  function setFabPos(x, y) {
+    fab.style.right = 'auto';
+    fab.style.transform = 'none';
+    fab.style.left = x + 'px';
+    fab.style.top = y + 'px';
+  }
+
+  function clampFab(x, y) {
+    var w = fab.offsetWidth, h = fab.offsetHeight;
+    return {
+      x: clamp(x, EDGE, Math.max(EDGE, window.innerWidth - w - EDGE)),
+      y: clamp(y, EDGE, Math.max(EDGE, window.innerHeight - h - EDGE))
+    };
+  }
+
+  fab.addEventListener('pointerdown', function (e) {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    var r = fab.getBoundingClientRect();
+    drag = { dx: e.clientX - r.left, dy: e.clientY - r.top, x0: e.clientX, y0: e.clientY, moved: false };
+    fab.classList.add('dragging');
+    try { fab.setPointerCapture(e.pointerId); } catch (err) { /* older engines */ }
+    e.preventDefault();
+  });
+
+  fab.addEventListener('pointermove', function (e) {
+    if (!drag) return;
+    if (!drag.moved && Math.abs(e.clientX - drag.x0) + Math.abs(e.clientY - drag.y0) < 4) return;
+    drag.moved = true;
+    var p = clampFab(e.clientX - drag.dx, e.clientY - drag.dy);
+    setFabPos(p.x, p.y);
+    if (state.open) placePanel();
+  });
+
+  function endDrag() {
+    if (!drag) return;
+    var moved = drag.moved;
+    drag = null;
+    fab.classList.remove('dragging');
+    if (!moved) return;
+    var r = fab.getBoundingClientRect();
+    writeStore(POS_KEY, JSON.stringify({ x: Math.round(r.left), y: Math.round(r.top) }));
+    suppressClick = true;         // the click that follows a drag must not toggle
+    if (state.open) placePanel();
+  }
+  fab.addEventListener('pointerup', endDrag);
+  fab.addEventListener('pointercancel', endDrag);
+
+  /* ---------------- panel placement ---------------- */
+
+  // Anchored beside the icon, on whichever side of the screen it sits, then
+  // clamped so the panel stays fully on screen and never fills it (max 72vh).
+  function placePanel() {
+    if (panel.hidden) return;
+    panel.style.maxHeight = Math.min(Math.round(window.innerHeight * 0.72), 620) + 'px';
+    var r = fab.getBoundingClientRect();
+    var pw = panel.offsetWidth, ph = panel.offsetHeight;
+    var left = (r.left + r.width / 2 > window.innerWidth / 2) ? r.left - GAP - pw : r.right + GAP;
+    left = clamp(left, PANEL_EDGE, Math.max(PANEL_EDGE, window.innerWidth - pw - PANEL_EDGE));
+    var top = clamp(r.top + r.height / 2 - ph / 2,
+                    PANEL_EDGE, Math.max(PANEL_EDGE, window.innerHeight - ph - PANEL_EDGE));
+    panel.style.left = Math.round(left) + 'px';
+    panel.style.top = Math.round(top) + 'px';
+  }
+
+  if (window.ResizeObserver) new ResizeObserver(placePanel).observe(panel);
+
+  window.addEventListener('resize', function () {
+    var r = fab.getBoundingClientRect();
+    var p = clampFab(r.left, r.top);   // snap back in if the window shrank
+    setFabPos(p.x, p.y);
+    if (state.open) placePanel();
+  });
+
+  /* ---------------- boot ---------------- */
+
+  (function restorePosition() {
+    var saved = readStore(POS_KEY);
+    if (!saved) return;
+    try {
+      var pos = JSON.parse(saved);
+      if (typeof pos.x === 'number' && typeof pos.y === 'number') {
+        var p = clampFab(pos.x, pos.y);
+        setFabPos(p.x, p.y);
+      }
+    } catch (e) { /* ignore a corrupt entry */ }
+  })();
+
+  renderAuth();
+  updateBadge();
+  renderRules();
+  setConnected(false);
+  tick();     // fires the badge poll immediately; a no-op while the form shows
+
+  // /ui#open opens the panel straight away, so the widget can be bookmarked as
+  // a page rather than hunted for. The token is never put in the URL.
+  if (location.hash === '#open') openPanel();
+})();
+</script>
+</body>
+</html>
