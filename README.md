@@ -1,12 +1,18 @@
 # folderhost
 
-**Give a remote AI a terminal on your own machine — locked to one folder, behind one password.**
+**Give a remote AI an API to exactly one folder on your machine — behind one password.**
 
-`folderhost` is a small self-hosted HTTP API that exposes exactly one folder on
-your PC: run commands in it, read and write files in it, list it, search it.
-It binds to `127.0.0.1` and is meant to be published through a
+`folderhost` hosts a *folder*, not a PC. It is a small self-hosted HTTP API that
+exposes exactly one directory: run commands with it as the working directory,
+read and write files in it, list it, search it. It binds to `127.0.0.1` and is
+meant to be published through a
 [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-tunnel/), so
 you hand your agent a URL and a token and nothing else.
+
+The jail is on **paths**, not on processes. Every route refuses a path outside
+the folder; a command started through `/exec` or `/spawn` still has the rights of
+your user account, which is the whole machine. Keep that difference in mind:
+folderhost scopes the API to a folder, it does not confine the shell to one.
 
 ```
 your AI agent ──HTTPS──> cloudflared ──> 127.0.0.1:8787 ──> folderhost ──> ~/box
