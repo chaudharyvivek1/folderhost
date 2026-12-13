@@ -4,7 +4,7 @@
 internet through a tunnel. This document says exactly what it protects, what it
 does not, and what the last audit found.
 
-Version audited: **1.1.0**. Test suite: **178 tests, 1 skipped** (`pytest -q`),
+Version audited: **1.2.0**. Test suite: **191 tests, 1 skipped** (`pytest -q`),
 including a dedicated attack-vector file, `tests/test_security.py`.
 
 ---
@@ -211,6 +211,77 @@ export FOLDERHOST_AUDIT_LOG=~/box/.folderhost/audit.log
 - [ ] `/docs` returns 404
 - [ ] 11 wrong-token requests return 401 then 429
 - [ ] you have read `audit.log` at least once
+
+## 7. Audit 2 - a live Windows install (2026-12-13)
+
+Scope: `python -m folderhost up` on Windows, `FOLDERHOST_SANDBOX=none`, reached
+over a `*.trycloudflare.com` quick tunnel. Twenty checks were run against the
+running server rather than against the test suite: the unauthenticated ones from
+`127.0.0.1` on the host, so that no proxy could inject a credential and turn a
+"no token" test into a false pass.
+
+### Passed
+
+| Check | Result |
+|---|---|
+| `/exec` with no token | `401` |
+| `/exec` with a wrong token | `401` |
+| Brute force, repeated bad tokens | `401` x9, then `429` for the lockout window |
+| Token comparison | `hmac.compare_digest` (constant time) |
+| `/read` with `../../../Windows/win.ini` | `403 path is outside the jail` |
+| `/read` with an absolute host path | `403` |
+| Path containing a NUL byte | `403` |
+| `/exec` with `cwd: ".."` and `cwd: "C:\\Windows"` | `403` |
+| `/exec` with `env: {"HOME": ...}` | `400 managed by folderhost` |
+| `/docs`, `/openapi.json` | `404` |
+| `OPTIONS` with a foreign `Origin` | `405`, no `Access-Control-Allow-Origin` |
+| `GET /exec` | `405` |
+| Oversized body | rejected before parsing (`413`) |
+| `CF-Connecting-IP` trust | loopback peer only, unless `FOLDERHOST_TRUST_PROXY=1` |
+
+### Fixed in 1.2.0
+
+**LOW - no security headers.** Every response now carries
+`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
+`Referrer-Policy: no-referrer`, a `default-src 'none'` CSP,
+`Cross-Origin-Resource-Policy`, `Cross-Origin-Opener-Policy` and
+`Cache-Control: no-store`, plus `Strict-Transport-Security` when the request
+arrived over https. Disable with `FOLDERHOST_SECURITY_HEADERS=0`.
+
+**LOW - `GET /` fingerprinted the build.** The unauthenticated index returned
+`{"version": "1.1.0"}`, which tells a stranger which CVEs to try. The version is
+now only available behind the token, at `/info`.
+
+**MEDIUM - the `.folderhost` state folder was served by the file API.**
+`FOLDERHOST_AUDIT_LOG` defaults to `<root>/.folderhost/audit.log`, so the API
+could read its own audit trail - and anything else an operator keeps there,
+including a handover note with the token. `/read`, `/write`, `/mkdir`, `/move`,
+`/delete` and `/exec` `cwd` now return `403` for that directory, and `/list` and
+`/search` skip it. Shell commands still reach it: the jail guards paths, not
+processes.
+
+**LOW - no address allowlist.** `FOLDERHOST_ALLOW_IPS` takes exact addresses or
+CIDR blocks, comma or space separated, and is checked after `CF-Connecting-IP`
+resolution. Empty (the default) keeps the old behaviour.
+
+**MEDIUM - `/exec` was unusable for networked commands on Windows.** The
+environment whitelist dropped `SystemRoot`, which Winsock needs to load its
+service provider, so `pip install`, `git clone`, `curl` and anything using
+Python sockets died with `WinError 10106: The requested service provider could
+not be loaded or initialized`. `SystemRoot`, `windir`, `SystemDrive`,
+`ComSpec`, `PATHEXT`, `APPDATA`, `LOCALAPPDATA`, `USERPROFILE`, `ProgramFiles`
+and the other Windows essentials are now passed through. `HOME` is still forced
+to the jail.
+
+### Not fixable in code
+
+`FOLDERHOST_SANDBOX=none` on Windows means a command can read
+`C:\\Windows\\win.ini` and your whole user profile - confirmed on this install
+with `type C:\\Windows\\win.ini`. The API is jailed; the shell is not. On Windows
+the only real jail is the Docker image (WSL2 backend) or a separate VM. Until
+then, treat the token as root on that machine, and run `/selftest` to see the
+truth rather than the promise.
+
 
 ## Reporting
 

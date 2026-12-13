@@ -14,8 +14,15 @@ Two layers, deliberately:
 from __future__ import annotations
 
 import hmac
+import ipaddress
 import os
 from pathlib import Path
+
+#: Directories the API refuses to serve, even though they sit inside the jail.
+#: ``.folderhost`` holds the audit log and the handover notes that carry the
+#: token, so a caller that already has the token should still not be able to
+#: pull the copy on disk back out through ``/read``.
+PROTECTED_DIRS = frozenset({".folderhost"})
 
 
 class PathEscape(ValueError):
@@ -58,6 +65,42 @@ def resolve_in_root(root: Path, rel: str | None) -> Path:
     if not is_within(root, resolved):
         raise PathEscape(f"path is outside the jail: {text}")
     return resolved
+
+
+def is_protected(root: Path, path: Path) -> bool:
+    """True when ``path`` sits inside a protected state directory."""
+    try:
+        parts = path.relative_to(root.resolve()).parts
+    except ValueError:
+        return False
+    return bool(parts) and parts[0] in PROTECTED_DIRS
+
+
+def ip_allowed(rules, ip: str) -> bool:
+    """Check ``ip`` against an allowlist of exact addresses and CIDR blocks.
+
+    An empty allowlist means "no restriction" - the default, so existing
+    setups keep working.  A rule that cannot be parsed is ignored rather than
+    silently widening access.
+    """
+    rules = tuple(r for r in (rules or ()) if str(r).strip())
+    if not rules:
+        return True
+    try:
+        addr = ipaddress.ip_address(str(ip).strip())
+    except ValueError:
+        return False
+    for rule in rules:
+        rule = str(rule).strip()
+        try:
+            if "/" in rule:
+                if addr in ipaddress.ip_network(rule, strict=False):
+                    return True
+            elif addr == ipaddress.ip_address(rule):
+                return True
+        except ValueError:
+            continue
+    return False
 
 
 def relpath(root: Path, path: Path) -> str:
