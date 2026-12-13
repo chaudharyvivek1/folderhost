@@ -335,14 +335,18 @@ winget install --id Chromium.Chromium
 On macOS: `brew install --cask chromium`. On Debian/Ubuntu:
 `sudo apt install chromium`.
 
-Then render a page to a PNG inside the folder, with `cwd` set to where the page
-lives:
+Then render a page to a PNG:
 
 ```json
-{"cmd": "\"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe\" --headless=new --disable-gpu --hide-scrollbars --window-size=1200,820 --user-data-dir=.folderhost\\chrome --screenshot=shot.png page.html"}
+{"cmd": "\"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe\" --headless=new --disable-gpu --hide-scrollbars --window-size=1200,820 --user-data-dir=\"C:\\Users\\me\\box\\.folderhost\\chrome\" --screenshot=\"C:\\Users\\me\\box\\shot.png\" http://127.0.0.1:3000"}
 ```
 
 Pull the result back with `POST /read {"path": "shot.png", "encoding": "base64"}`.
+
+**Use absolute paths for `--screenshot` and `--user-data-dir`.** Chrome resolves
+them against its own working directory, not the request's, and a relative
+`--screenshot=shot.png` fails with `Access is denied. (0x5)` - the one detail
+worth getting right the first time.
 
 Two habits worth keeping:
 
