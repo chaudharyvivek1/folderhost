@@ -3,6 +3,9 @@
 .env.local
 *.token
 .folderhost/
+# local backups of the code itself - they belong on disk, not in the repo
+.folderhost-backup*/
+*.folderhost-backup*/
 
 # python
 __pycache__/
