@@ -173,6 +173,59 @@ def _kill(proc: subprocess.Popen) -> None:
         pass
 
 
+
+class _Capture:
+    """Keep the first half and the last half of a stream, drop the middle.
+
+    A failing build says why at the *end* of its output, so keeping only the
+    first ``max_output`` bytes is the wrong half.  The middle is dropped and
+    replaced by a marker that says how much went missing.
+    """
+
+    def __init__(self, limit: int) -> None:
+        self.limit = max(2, int(limit))
+        self.half = max(1, self.limit // 2)
+        self.head = bytearray()
+        self.tail = bytearray()
+        self.total = 0
+        self.dropped = 0
+
+    def feed(self, chunk: bytes) -> None:
+        self.total += len(chunk)
+        if len(self.head) < self.half:
+            take = self.half - len(self.head)
+            self.head += chunk[:take]
+            chunk = chunk[take:]
+        if chunk:
+            self.tail += chunk
+            excess = len(self.tail) - self.half
+            if excess > 0:
+                del self.tail[:excess]
+                self.dropped += excess
+
+    @property
+    def truncated(self) -> bool:
+        return self.dropped > 0
+
+    def text(self) -> str:
+        if not self.dropped:
+            return bytes(self.head + self.tail).decode("utf-8", "replace")
+        marker = f"\n… {self.dropped} bytes dropped …\n".encode()
+        return (bytes(self.head) + marker + bytes(self.tail)).decode(
+            "utf-8", "replace"
+        )
+
+
+def _clip(data: bytes, limit: int) -> tuple[str, bool]:
+    """Head+tail for a buffer that arrived whole (the Windows path)."""
+    if len(data) <= limit:
+        return data.decode("utf-8", "replace"), False
+    half = max(1, int(limit) // 2)
+    dropped = len(data) - 2 * half
+    marker = f"\n… {dropped} bytes dropped …\n".encode()
+    return (data[:half] + marker + data[-half:]).decode("utf-8", "replace"), True
+
+
 def _run_posix(argv, cwd: Path, env: dict[str, str], timeout: int,
                max_output: int, use_shell: bool):
     proc = subprocess.Popen(
@@ -192,9 +245,7 @@ def _run_posix(argv, cwd: Path, env: dict[str, str], timeout: int,
         os.set_blocking(stream.fileno(), False)
         sel.register(stream, selectors.EVENT_READ, name)
 
-    buffers: dict[str, bytearray] = {"stdout": bytearray(), "stderr": bytearray()}
-    total = 0
-    truncated = False
+    caps = {"stdout": _Capture(max_output), "stderr": _Capture(max_output)}
     timed_out = False
     exited = False
     open_streams = 2
@@ -224,11 +275,7 @@ def _run_posix(argv, cwd: Path, env: dict[str, str], timeout: int,
                 sel.unregister(stream)
                 open_streams -= 1
                 continue
-            total += len(chunk)
-            if total <= max_output:
-                buffers[key.data] += chunk
-            else:
-                truncated = True
+            caps[key.data].feed(chunk)
 
     sel.close()
     try:
@@ -252,11 +299,7 @@ def _run_posix(argv, cwd: Path, env: dict[str, str], timeout: int,
                 break
             if not chunk:
                 break
-            total += len(chunk)
-            if total <= max_output:
-                buffers[name] += chunk
-            else:
-                truncated = True
+            caps[name].feed(chunk)
         try:
             stream.close()
         except (OSError, ValueError):
@@ -264,10 +307,10 @@ def _run_posix(argv, cwd: Path, env: dict[str, str], timeout: int,
 
     return (
         proc.returncode,
-        buffers["stdout"].decode("utf-8", "replace"),
-        buffers["stderr"].decode("utf-8", "replace"),
+        caps["stdout"].text(),
+        caps["stderr"].text(),
         timed_out,
-        truncated,
+        caps["stdout"].truncated or caps["stderr"].truncated,
     )
 
 
@@ -290,12 +333,25 @@ def _run_windows(argv, cwd: Path, env: dict[str, str], timeout: int,
     except subprocess.TimeoutExpired:
         timed_out = True
         _kill(proc)
-        out, err = proc.communicate()
-    truncated = len(out) + len(err) > max_output
+        try:
+            # Bounded on purpose.  A grandchild that inherited the pipes - a
+            # dev server started with `start /b`, a watcher - keeps them open
+            # after the shell dies, and an unbounded communicate() here would
+            # hang the request for ever.
+            out, err = proc.communicate(timeout=5)
+        except subprocess.TimeoutExpired:
+            for stream in (proc.stdout, proc.stderr):
+                try:
+                    stream.close()
+                except (OSError, ValueError, AttributeError):
+                    pass
+            out, err = b"", b""
+    out_text, cut_out = _clip(out, max_output)
+    err_text, cut_err = _clip(err, max_output)
     return (
         proc.returncode,
-        out[:max_output].decode("utf-8", "replace"),
-        err[:max_output].decode("utf-8", "replace"),
+        out_text,
+        err_text,
         timed_out,
-        truncated,
+        cut_out or cut_err,
     )

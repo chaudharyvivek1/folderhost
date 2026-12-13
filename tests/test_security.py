@@ -318,9 +318,11 @@ def test_timeout_is_clamped(client):
 
 
 def test_output_cap(client):
-    body = client.post("/exec", json={"cmd": py("print('A'*200000)")}, headers=auth()).json()
+    body = client.post("/exec", json={"cmd": py(
+        "print('START' + 'A'*200000 + 'END')")}, headers=auth()).json()
     assert body["truncated"] is True
-    assert len(body["stdout"]) <= 4096
+    assert "START" in body["stdout"] and "END" in body["stdout"]
+    assert len(body["stdout"]) <= 4096 + 200
 
 
 def test_audit_log_written(client, jail, tmp_path):

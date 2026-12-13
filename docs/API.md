@@ -109,6 +109,27 @@ Returns `{"path","size","offset","truncated","encoding","content"}`.
 ```
 Returns `{"path","bytes_written","append"}`. Size limit `FOLDERHOST_MAX_FILE_WRITE`.
 
+## `POST /patch`
+```json
+{"path": "src/app.py", "old": "return a - b", "new": "return a + b", "count": 1}
+```
+Replaces exact text and refuses to guess. `409` when `old` is absent, or when it
+appears more often than `count` allows and `count` is not `0`. Optional
+`if_mtime_ns` gives the same optimistic check as `/write`.
+
+```json
+{"path":"src/app.py","replacements":1,"bytes_written":31,"mtime_ns":1765000000123456789}
+```
+
+## `POST /stat`
+```json
+{"path": "src/app.py"}
+```
+```json
+{"path":"src/app.py","exists":true,"is_dir":false,"is_file":true,
+ "symlink":false,"size":31,"mtime":1765000000,"mtime_ns":1765000000123456789}
+```
+
 ## `POST /list`
 ```json
 {"path": ".", "depth": 2, "show_hidden": true}

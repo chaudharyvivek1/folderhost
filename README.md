@@ -296,6 +296,8 @@ the agent inside the folder.
 | `POST` | `/lock` | take a short lease on a path |
 | `POST` | `/unlock` | release one you hold |
 | `POST` | `/locks` | everything currently locked |
+| `POST` | `/patch` | replace exact text in a file, refusing to guess |
+| `POST` | `/stat` | size and version of a path, without its contents |
 | `POST` | `/read` | read a file (text or base64) |
 | `POST` | `/write` | create / overwrite / append |
 | `POST` | `/list` | walk a directory |
@@ -437,6 +439,19 @@ A lock on a folder covers everything under it, expires on its own
 and `/move` answer `423 Locked` for anyone else. The holder is never blocked.
 `POST /locks` lists them; the widget has a **Locks** tab that does the same.
 
+**Patch, do not rewrite.** Changing one line should not mean shipping the whole
+file back:
+
+```bash
+curl -sS $URL/patch -H "Authorization: Bearer $TOK" \
+  -H "Content-Type: application/json" \
+  -d '{"path":"src/app.py","old":"return a - b","new":"return a + b"}'
+```
+
+Text that is not there is a `409`; text that appears twice is a `409` until you
+pass `"count": 0` to replace all of them or more context to make it unique. A
+patch that matches nothing changes nothing.
+
 **Optimistic writes.** Pass the mtime you last saw and a stale write becomes an
 error instead of a silent overwrite:
 
@@ -445,7 +460,9 @@ error instead of a silent overwrite:
 ```
 
 If the file changed in between, you get `409` with the current mtime and nothing
-is written. `if_mtime: 0` means "this file must not exist yet".
+is written. `if_mtime: 0` means "this file must not exist yet". Two writes inside
+one second are invisible to `if_mtime`, so there is `if_mtime_ns` at nanosecond
+precision - `POST /read` and `POST /stat` both return `mtime` and `mtime_ns`.
 
 ## Security model
 
