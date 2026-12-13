@@ -290,6 +290,9 @@ the agent inside the folder.
 | `POST` | `/processes` | list the spawned processes being tracked |
 | `POST` | `/kill` | stop one spawned process |
 | `POST` | `/logs` | read a spawned process's output |
+| `GET` | `/ui` | the approval + processes widget (no token; it asks for one) |
+| `POST` | `/approvals` | pending approvals and the active rules |
+| `POST` | `/decide` | allow or deny one approval |
 | `POST` | `/read` | read a file (text or base64) |
 | `POST` | `/write` | create / overwrite / append |
 | `POST` | `/list` | walk a directory |
@@ -356,6 +359,52 @@ Two habits worth keeping:
 - Pair it with `/spawn`: start the dev server, screenshot it, and read the build
   output from `/logs`. That is a real check - the page rendered, the server
   compiled - without a browser window on the host.
+
+## Permissions and the widget
+
+`/exec` and the read routes run on the token alone. The routes that destroy
+something or start something that outlives the request - `spawn` and `delete` by
+default - can be made to wait for a click first.
+
+```bash
+# in .env
+FOLDERHOST_APPROVALS=1
+FOLDERHOST_APPROVE_ROUTES=spawn,delete
+FOLDERHOST_APPROVAL_TIMEOUT=120
+FOLDERHOST_APPROVAL_DEFAULT=deny
+```
+
+Then open `http://127.0.0.1:8787/ui` (or your tunnel URL plus `/ui`) in a
+browser, paste the token once, and a small draggable circle appears on the right
+edge. It carries a count of pending requests. Click it for three tabs:
+
+- **Approvals** - what is waiting, with Allow and Deny, and a countdown.
+- **Processes** - everything `/spawn` started, with Stop buttons.
+- **Rules** - the policy in force, read-only.
+
+A guarded request blocks until you answer or the timeout runs out. What happens
+then is `FOLDERHOST_APPROVAL_DEFAULT`: `deny` (the default) or `allow`.
+
+Two shortcuts save you clicking the same thing twice:
+
+```bash
+# runs without asking
+FOLDERHOST_APPROVE_CMDS=^npm run dev,^pytest
+# refused outright, never even offered
+FOLDERHOST_DENY_CMDS=rm -rf,curl
+```
+
+Both are regular expressions matched against the command line. And if you want
+only one machine to be able to approve, name it:
+
+```bash
+FOLDERHOST_APPROVAL_IPS=203.0.113.7
+```
+
+Approvals are **off by default**, so an upgrade never starts blocking scripts
+you already have. `FOLDERHOST_UI=0` stops `/ui` being served at all.
+
+Full rules and examples: [docs/PERMISSIONS.md](docs/PERMISSIONS.md).
 
 ## Security model
 
@@ -439,6 +488,14 @@ Everything is an environment variable (or a CLI flag for `--root`, `--token`,
 | `FOLDERHOST_MAX_PROCESSES` | `5` | spawns that may run at once |
 | `FOLDERHOST_SPAWN_TTL` | `3600` | seconds before a spawn is reaped; `0` disables |
 | `FOLDERHOST_SPAWN_LOG_BYTES` | `1048576` | cap on one spawn log, and on one `/logs` read |
+| `FOLDERHOST_APPROVALS` | `0` | set `1` to gate the risky routes behind a click |
+| `FOLDERHOST_APPROVE_ROUTES` | `spawn,delete` | which routes wait for approval |
+| `FOLDERHOST_APPROVAL_TIMEOUT` | `120` | seconds a request waits for a click |
+| `FOLDERHOST_APPROVAL_DEFAULT` | `deny` | what happens when nobody clicks |
+| `FOLDERHOST_APPROVE_CMDS` | unset | regexes that skip the wait |
+| `FOLDERHOST_DENY_CMDS` | unset | regexes refused outright |
+| `FOLDERHOST_APPROVAL_IPS` | unset | who may click; empty means any token holder |
+| `FOLDERHOST_UI` | `1` | serve the widget at `/ui` |
 | `FOLDERHOST_AUDIT_LOG` | unset | JSONL file, one line per action |
 | `FOLDERHOST_AUDIT_MAX_BYTES` | `10485760` | rotate the audit log past this size |
 | `FOLDERHOST_SHELL` | `bash` | shell used for `cmd` |

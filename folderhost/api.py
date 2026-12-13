@@ -16,10 +16,10 @@ from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field
 
-from . import executor, processes
+from . import approvals, executor, processes
 from .config import VERSION, Config
 from .security import (
     PathEscape,
@@ -64,6 +64,11 @@ class LogsRequest(BaseModel):
     id: str
     max_bytes: int | None = Field(None, ge=1)
     tail: bool = Field(True, description="Return the end of the log, not the start.")
+
+
+class DecideRequest(BaseModel):
+    id: str
+    allow: bool
 
 
 class ReadRequest(BaseModel):
@@ -184,6 +189,15 @@ def create_app(config: Config) -> FastAPI:
         ttl_s=config.spawn_ttl,
         log_bytes=config.spawn_log_bytes,
     )
+    queue = approvals.ApprovalQueue(
+        enabled=config.approvals,
+        routes=config.approve_routes,
+        timeout_s=config.approval_timeout,
+        default=config.approval_default,
+        allow_cmds=config.approve_cmds,
+        deny_cmds=config.deny_cmds,
+        allowed_ips=config.approval_ips,
+    )
     started_at = time.time()
 
     # Exact concurrency accounting (a Semaphore cannot be inspected reliably).
@@ -231,10 +245,21 @@ def create_app(config: Config) -> FastAPI:
             headers.setdefault("Referrer-Policy", "no-referrer")
             headers.setdefault("Cross-Origin-Resource-Policy", "same-origin")
             headers.setdefault("Cross-Origin-Opener-Policy", "same-origin")
-            headers.setdefault(
-                "Content-Security-Policy",
-                "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
-            )
+            if request.url.path == "/ui":
+                # The widget is one self-contained page: inline CSS and JS, and
+                # same-origin fetches back to this API.  Everything else stays
+                # forbidden, so the page cannot pull in a remote script.
+                headers.setdefault(
+                    "Content-Security-Policy",
+                    "default-src 'none'; script-src 'unsafe-inline'; "
+                    "style-src 'unsafe-inline'; img-src data:; "
+                    "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'",
+                )
+            else:
+                headers.setdefault(
+                    "Content-Security-Policy",
+                    "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
+                )
             headers.setdefault("Cache-Control", "no-store")
             proto = request.headers.get("x-forwarded-proto", "").lower()
             if request.url.scheme == "https" or proto == "https":
@@ -284,6 +309,19 @@ def create_app(config: Config) -> FastAPI:
             )
         throttle.reset(ip)
         return ip
+
+    async def require_approval(route: str, summary: str, ip: str,
+                               cmd: str = "") -> None:
+        """Block until the risky route is allowed, or raise 403."""
+        try:
+            decision = await queue.gate(route, summary, ip, cmd)
+        except approvals.Denied as exc:
+            audit.log(ip=ip, action="approval_denied", route=route,
+                      summary=summary[:200])
+            raise HTTPException(403, str(exc)) from exc
+        if decision and decision.get("id"):
+            audit.log(ip=ip, action="approval_granted", route=route,
+                      id=decision["id"], how=decision.get("auto"))
 
     def jail(rel: str | None) -> Path:
         try:
@@ -343,6 +381,7 @@ def create_app(config: Config) -> FastAPI:
         cwd = jail(body.cwd)
         if not cwd.is_dir():
             raise HTTPException(400, f"cwd is not a directory: {body.cwd}")
+        await require_approval("exec", body.cmd, ip, body.cmd)
 
         timeout = body.timeout or config.default_timeout
         timeout = max(1, min(int(timeout), config.max_timeout))
@@ -426,6 +465,9 @@ def create_app(config: Config) -> FastAPI:
     @app.post("/write")
     async def write_file(body: WriteRequest, ip: str = Depends(require_token)) -> dict[str, Any]:
         path = jail(body.path)
+        await require_approval(
+            "write", f"{body.path}  ({len(body.content)} chars)", ip
+        )
         if path == config.root:
             raise HTTPException(400, "path must name a file, not the root folder")
         if path.is_dir():
@@ -490,6 +532,7 @@ def create_app(config: Config) -> FastAPI:
     @app.post("/mkdir")
     async def mkdir(body: MkdirRequest, ip: str = Depends(require_token)) -> dict[str, Any]:
         path = jail(body.path)
+        await require_approval("mkdir", body.path, ip)
         if path.exists():
             return {"path": relpath(config.root, path), "created": False}
         path.mkdir(parents=body.parents, exist_ok=body.parents)
@@ -499,6 +542,7 @@ def create_app(config: Config) -> FastAPI:
     @app.post("/move")
     async def move(body: MoveRequest, ip: str = Depends(require_token)) -> dict[str, Any]:
         src, dst = jail(body.src), jail(body.dst)
+        await require_approval("move", f"{body.src} -> {body.dst}", ip)
         if not src.exists():
             raise HTTPException(404, f"source does not exist: {body.src}")
         if src == config.root:
@@ -523,6 +567,11 @@ def create_app(config: Config) -> FastAPI:
     async def delete(body: DeleteRequest, ip: str = Depends(require_token)) -> dict[str, Any]:
         if not config.allow_delete:
             raise HTTPException(403, "delete is disabled (FOLDERHOST_ALLOW_DELETE=0)")
+        await require_approval(
+            "delete",
+            f"{body.path}" + ("  (recursive)" if body.recursive else ""),
+            ip,
+        )
 
         # A symlink is deleted as a link, never followed - even when its target
         # is outside the jail.  The link's own parent must be inside.
@@ -698,6 +747,31 @@ def create_app(config: Config) -> FastAPI:
             ),
         }
 
+    # -------------------------------------------------------------- approvals
+    @app.get("/ui")
+    async def widget() -> HTMLResponse:
+        """The floating approval widget.  No token: it asks for one itself."""
+        if not config.ui:
+            raise HTTPException(404, "the widget is off (FOLDERHOST_UI=0)")
+        page = Path(__file__).parent / "assets" / "ui.html"
+        if not page.is_file():
+            raise HTTPException(404, "ui.html is missing from this install")
+        return HTMLResponse(page.read_text(encoding="utf-8"))
+
+    @app.post("/approvals")
+    async def list_approvals(ip: str = Depends(require_token)) -> dict[str, Any]:
+        return {"pending": queue.pending(), "rules": queue.rules()}
+
+    @app.post("/decide")
+    async def decide(body: DecideRequest, ip: str = Depends(require_token)) -> dict[str, Any]:
+        if not queue.may_decide(ip):
+            raise HTTPException(403, "this address may not approve requests "
+                                     "(FOLDERHOST_APPROVAL_IPS)")
+        applied = queue.decide(body.id, body.allow, ip)
+        audit.log(ip=ip, action="approval_decide", id=body.id,
+                  allow=body.allow, applied=applied)
+        return {"id": body.id, "allow": body.allow, "applied": applied}
+
     # ------------------------------------------------------- long-running jobs
     @app.post("/spawn")
     async def spawn(body: SpawnRequest,
@@ -711,6 +785,9 @@ def create_app(config: Config) -> FastAPI:
         cwd = jail(body.cwd)
         if not cwd.is_dir():
             raise HTTPException(400, f"cwd is not a directory: {body.cwd}")
+        await require_approval(
+            "spawn", f"{body.cmd}  (cwd {relpath(config.root, cwd)})", ip, body.cmd
+        )
         try:
             item = await asyncio.to_thread(
                 registry.start, body.cmd, cwd, body.name, body.env, config.shell
@@ -761,6 +838,7 @@ def create_app(config: Config) -> FastAPI:
     # A spawned process must not outlive the server that tracks it: the
     # registry is in memory, so an orphan would be unkillable through the API.
     app.router.add_event_handler("shutdown", registry.shutdown)
+    app.router.add_event_handler("shutdown", queue.clear)
 
     return app
 
