@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
 from . import approvals, executor, processes
@@ -336,7 +336,13 @@ def create_app(config: Config) -> FastAPI:
 
     # ------------------------------------------------------------------ meta
     @app.get("/")
-    async def index() -> dict[str, Any]:
+    async def index(request: Request):
+        # A browser asking for a page gets the widget; an API client gets the
+        # JSON hint.  Opening the tunnel URL in Chrome used to show a wall of
+        # JSON, which is how the floating circle appeared to be missing.
+        accepts = request.headers.get("accept", "")
+        if config.ui and "text/html" in accepts:
+            return RedirectResponse("/ui", status_code=302)
         # Unauthenticated, so it must not fingerprint the build: the version
         # lives behind the token at /info.
         return {"service": "folderhost", "ok": True,
