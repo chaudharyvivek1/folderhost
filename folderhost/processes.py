@@ -208,9 +208,17 @@ class ProcessRegistry:
             os.close(fd)
             return
         written = 0
+        raw = stream.fileno()
         try:
             while True:
-                chunk = stream.read(_CHUNK)
+                # os.read, not stream.read: a BufferedReader.read(n) waits for
+                # all n bytes or EOF, so a server that prints one line and then
+                # idles would never reach the log.  This returns as soon as
+                # anything is available.
+                try:
+                    chunk = os.read(raw, _CHUNK)
+                except (BlockingIOError, InterruptedError):
+                    continue
                 if not chunk:
                     break
                 room = self.log_bytes - written

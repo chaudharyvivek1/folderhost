@@ -169,6 +169,28 @@ def test_finished_process_reports_exit_code(registry, root):
     assert item.as_dict()["running"] is False
 
 
+def test_log_appears_while_the_process_is_still_running(root):
+    """A long-running server must show output before it exits.
+
+    Regression: a BufferedReader.read(n) blocks until n bytes or EOF, so a
+    server that printed one line and then idled showed an empty log.
+    """
+    script = root / "chatty.py"
+    script.write_text(
+        "import time\nprint('ready-line', flush=True)\ntime.sleep(30)\n",
+        encoding="utf-8",
+    )
+    reg = ProcessRegistry(root=root, max_processes=2, enabled=True)
+    try:
+        item = reg.start(f'{PY} "{script}"', root)
+        assert item.running is True
+        assert wait_until(
+            lambda: "ready-line" in reg.read_log(item.id)["content"], timeout=15
+        ), "log stayed empty while the process was running"
+    finally:
+        reg.shutdown()
+
+
 def test_log_captures_output_and_tail_truncates(registry, root):
     item = registry.start(
         f'{PY} -c "print(\'first-line\'); print(\'last-line\')"', root
