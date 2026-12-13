@@ -30,7 +30,7 @@ No auth. `{"ok": true, "service": "folderhost"}` - nothing else, on purpose.
 
 ## `GET|POST /info`
 ```json
-{"version":"1.3.0","root":"/home/me/box","host":"my-pc","platform":"Linux 6.8",
+{"version":"1.6.0","root":"/home/me/box","host":"my-pc","platform":"Linux 6.8",
  "python":"3.12.3","cpu_count":16,"disk":{"total":...,"free":...,"used":...},
  "sandbox":"none","isolated":false,"sandbox_network":true,"limits":{"default_timeout":60,"max_timeout":300,
  "max_output_bytes":262144,"max_read_bytes":2097152,"max_concurrency":2},
@@ -94,6 +94,66 @@ still see and kill what is running.
 Returns `{"id","content","size","truncated"}`. `tail` returns the most recent
 output; `max_bytes` defaults to `FOLDERHOST_SPAWN_LOG_BYTES`. `404` for an
 unknown `id`.
+
+## `GET /ui`
+No auth: one self-contained HTML page, the floating approval widget. A browser
+hitting `/` is redirected here. The page asks for the token once and keeps it in
+`localStorage`. Disable with `FOLDERHOST_UI=0` (returns `404`).
+
+## `POST /approvals`
+```json
+{}
+```
+```json
+{"pending":[{"id":"6a32eda0","route":"spawn","summary":"npm run dev  (cwd .)",
+             "ip":"203.0.113.7","created_at":1765000000.0,"age_s":1.5,
+             "expires_in_s":119}],
+ "rules":{"enabled":true,"approve_routes":["spawn","delete"],"timeout_s":120,
+          "default":"deny","allow_cmds":[],"deny_cmds":[],"allowed_ips":[]}}
+```
+`enabled` is the field to trust: a server with approvals switched off still
+reports the rules it *would* apply.
+
+## `POST /decide`
+```json
+{"id": "6a32eda0", "allow": true}
+```
+```json
+{"id":"6a32eda0","allow":true,"applied":true}
+```
+`403` when the caller's address is not in `FOLDERHOST_APPROVAL_IPS`. `applied:
+false` means the request had already timed out or been answered.
+
+## `POST /lock`
+```json
+{"path": "src", "ttl_s": 300, "note": "running tests"}
+```
+```json
+{"path":"src","agent":"alice","note":"running tests","created_at":1765000000.0,
+ "expires_in_s":300,"ttl_s":300}
+```
+A lock on a folder covers everything under it. `423` if another agent holds a
+covering lock; the holder can refresh its own. Locks resolve lexically, so a
+symlink can be locked without following it.
+
+## `POST /unlock`
+```json
+{"path": "src"}
+```
+```json
+{"path":"src","released":true}
+```
+`released: false` means the lock belongs to somebody else, or there was none.
+
+## `POST /locks`
+```json
+{}
+```
+```json
+{"locks":[{"path":"src","agent":"alice","note":"running tests",
+           "created_at":1765000000.0,"expires_in_s":212,"ttl_s":300}],
+ "enabled":true,"ttl_s":300,"agent":"bob"}
+```
 
 ## `POST /read`
 ```json
@@ -181,9 +241,10 @@ unsandboxed server, not a failure. Use it after every config change.
 | 401 | Missing or wrong token |
 | 403 | Path outside the jail, inside `.folderhost`, delete disabled, spawning disabled, or address not in `FOLDERHOST_ALLOW_IPS` |
 | 404 | Path does not exist |
-| 409 | Destination exists |
+| 409 | Destination exists, a stale `if_mtime` / `if_mtime_ns`, or a `/patch` that matched nothing or matched too often |
 | 413 | Content too large (also returned before parsing, for an oversized `Content-Length`) |
 | 429 | Too many failed tokens, server busy, or the spawn cap is reached |
+| 423 | Locked by another agent (`/write`, `/patch`, `/delete`, `/move`) |
 | 500 | Server-side failure (e.g. bwrap missing) |
 
 Error bodies look like `{"detail": "path is outside the jail: ../secret"}`.

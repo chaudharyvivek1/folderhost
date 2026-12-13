@@ -229,6 +229,103 @@
           ]
         }
       }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "patch_file",
+        "description": "Replace exact text inside a file without resending the whole thing. Refuses to guess: 409 when the text is absent, or present more often than count allows.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string"
+            },
+            "old": {
+              "type": "string",
+              "description": "Exact text to find."
+            },
+            "new": {
+              "type": "string",
+              "description": "What to put in its place."
+            },
+            "count": {
+              "type": "integer",
+              "description": "Occurrences to replace; 0 replaces all. Default 1."
+            },
+            "if_mtime_ns": {
+              "type": "integer",
+              "description": "The mtime_ns you last saw, for an optimistic check."
+            }
+          },
+          "required": [
+            "path",
+            "old"
+          ]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "stat_path",
+        "description": "Size, mtime and type of a path without reading its contents. Use the mtime_ns with patch_file or write_file to avoid clobbering somebody else's edit.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "path"
+          ]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "lock_path",
+        "description": "Take a short lease on a path so another agent does not build the same tree at once. A folder lock covers everything under it.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string"
+            },
+            "ttl_s": {
+              "type": "integer",
+              "description": "Lease length in seconds. Defaults to the server's FOLDERHOST_LOCK_TTL."
+            },
+            "note": {
+              "type": "string",
+              "description": "Why, shown to the other agents."
+            }
+          },
+          "required": [
+            "path"
+          ]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "unlock_path",
+        "description": "Release a lock you hold. released:false means it belongs to somebody else.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "path"
+          ]
+        }
+      }
     }
   ]
 }
