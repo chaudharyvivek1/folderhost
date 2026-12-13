@@ -19,7 +19,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
-from . import agents, approvals, executor, processes
+from . import agents, approvals, executor, processes, safety
 from .config import VERSION, Config
 from .security import (
     PathEscape,
@@ -112,6 +112,25 @@ class LockRequest(BaseModel):
 
 class UnlockRequest(BaseModel):
     path: str
+
+
+class RestoreRequest(BaseModel):
+    id: str
+    overwrite: bool = False
+
+
+class PurgeRequest(BaseModel):
+    id: str | None = None
+    all: bool = False
+
+
+class HistoryRequest(BaseModel):
+    path: str
+
+
+class RevertRequest(BaseModel):
+    path: str
+    id: str
 
 
 class ListRequest(BaseModel):
@@ -221,6 +240,9 @@ def create_app(config: Config) -> FastAPI:
         log_bytes=config.spawn_log_bytes,
     )
     book = agents.TokenBook(config.token, config.named_tokens)
+    trash = safety.Trash(config.root, enabled=config.trash)
+    history = safety.History(config.root, enabled=config.history,
+                             keep=config.history_keep)
     locks = agents.LockTable(ttl_s=config.lock_ttl, enabled=config.locks)
     queue = approvals.ApprovalQueue(
         enabled=config.approvals,
@@ -574,6 +596,8 @@ def create_app(config: Config) -> FastAPI:
             raise HTTPException(
                 413, f"content is {len(data)} bytes, limit is {config.max_file_write}"
             )
+        if not body.append:
+            history.snapshot(path, getattr(request.state, "agent", "owner"))
         if body.create_dirs:
             path.parent.mkdir(parents=True, exist_ok=True)
         elif not path.parent.is_dir():
@@ -686,6 +710,17 @@ def create_app(config: Config) -> FastAPI:
             if link.is_symlink() and is_within(config.root, link.parent.resolve()):
                 if link.resolve() == config.root:
                     raise HTTPException(400, "refusing to delete the root folder")
+                who = agents.CURRENT_AGENT.get() or "owner"
+                if trash.enabled:
+                    # A link is still something to undo; only the link moves,
+                    # never the tree it points at.
+                    entry = trash.move(link, who)
+                    audit.log(ip=ip, action="delete", path=entry["path"],
+                              recursive=body.recursive, was_symlink=True,
+                              trash_id=entry["id"])
+                    return {"path": entry["path"], "deleted": True,
+                            "trashed": True, "trash_id": entry["id"],
+                            "was_symlink": True}
                 link.unlink()
                 audit.log(ip=ip, action="delete", path=relpath(config.root, link),
                           recursive=body.recursive, was_symlink=True)
@@ -699,6 +734,19 @@ def create_app(config: Config) -> FastAPI:
             raise HTTPException(400, "refusing to delete the root folder")
         if not path.exists():
             raise HTTPException(404, f"does not exist: {body.path}")
+        who = agents.CURRENT_AGENT.get() or "owner"
+        if trash.enabled:
+            # A move, not an unlink: /restore puts it back, and the copy sits
+            # in .folderhost where the file API cannot reach it.
+            try:
+                entry = trash.move(path, who)
+            except OSError as exc:
+                raise HTTPException(400, f"cannot trash {body.path}: {exc}") from exc
+            audit.log(ip=ip, action="delete", path=entry["path"],
+                      recursive=body.recursive, trash_id=entry["id"])
+            return {"path": entry["path"], "deleted": True, "trashed": True,
+                    "trash_id": entry["id"], "bytes": entry["bytes"],
+                    "restore": f"POST /restore {{\"id\": \"{entry['id']}\"}}"}
         if path.is_dir() and path.is_symlink():
             path.unlink()          # remove the link, never the tree it points at
         elif path.is_dir():
@@ -924,6 +972,7 @@ def create_app(config: Config) -> FastAPI:
                     f"{body.path} changed since you read it: mtime_ns is "
                     f"{current_ns}, you sent {body.if_mtime_ns}",
                 )
+        history.snapshot(path, who)
         try:
             with open_write(path) as fh:
                 fh.write(updated.encode("utf-8"))
@@ -963,6 +1012,67 @@ def create_app(config: Config) -> FastAPI:
             info.update({"is_dir": False, "is_file": False, "symlink": False,
                          "size": 0, "mtime": 0, "mtime_ns": 0})
         return info
+
+    # ----------------------------------------------------------------- safety
+    @app.post("/trash")
+    async def list_trash(ip: str = Depends(require_token)) -> dict[str, Any]:
+        entries = trash.list()
+        return {"entries": entries, "enabled": trash.enabled,
+                "bytes": sum(int(e.get("bytes") or 0) for e in entries)}
+
+    @app.post("/restore")
+    async def restore(body: RestoreRequest,
+                      ip: str = Depends(require_token)) -> dict[str, Any]:
+        try:
+            entry = trash.restore(body.id, body.overwrite)
+        except KeyError as exc:
+            raise HTTPException(404, f"no such trash entry: {body.id}") from exc
+        except FileExistsError as exc:
+            raise HTTPException(409, f"{exc}; pass overwrite=true to replace it") from exc
+        except (OSError, FileNotFoundError) as exc:
+            raise HTTPException(400, str(exc)) from exc
+        audit.log(ip=ip, action="restore", path=entry["path"], id=body.id)
+        return {"id": body.id, "path": entry["path"], "restored": True}
+
+    @app.post("/purge")
+    async def purge(body: PurgeRequest,
+                    ip: str = Depends(require_token)) -> dict[str, Any]:
+        """The only irreversible route.  It says so in the name."""
+        if body.all:
+            result = trash.purge_all()
+            audit.log(ip=ip, action="purge_all", **result)
+            return result
+        if not body.id:
+            raise HTTPException(400, "pass an id, or all: true")
+        try:
+            result = trash.purge(body.id)
+        except KeyError as exc:
+            raise HTTPException(404, f"no such trash entry: {body.id}") from exc
+        audit.log(ip=ip, action="purge", id=body.id)
+        return result
+
+    @app.post("/history")
+    async def list_history(body: HistoryRequest,
+                           ip: str = Depends(require_token)) -> dict[str, Any]:
+        path = jail(body.path)
+        return {"path": relpath(config.root, path),
+                "versions": history.list(path), "enabled": history.enabled,
+                "keep": history.keep}
+
+    @app.post("/revert")
+    async def revert(body: RevertRequest, ip: str = Depends(require_token)) -> dict[str, Any]:
+        path = jail(body.path)
+        who = agents.CURRENT_AGENT.get() or "owner"
+        try:
+            locks.check(relpath(config.root, path), who)
+        except agents.Locked as exc:
+            raise HTTPException(423, str(exc)) from exc
+        try:
+            result = history.revert(path, body.id, who)
+        except KeyError as exc:
+            raise HTTPException(404, f"no such version: {body.id}") from exc
+        audit.log(ip=ip, action="revert", path=result["path"], id=body.id)
+        return result
 
     # ------------------------------------------------------------------ locks
     @app.post("/lock")

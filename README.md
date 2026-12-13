@@ -298,6 +298,11 @@ the agent inside the folder.
 | `POST` | `/locks` | everything currently locked |
 | `POST` | `/patch` | replace exact text in a file, refusing to guess |
 | `POST` | `/stat` | size and version of a path, without its contents |
+| `POST` | `/trash` | what `/delete` has removed, and how much space it holds |
+| `POST` | `/restore` | put a deleted file or folder back |
+| `POST` | `/purge` | the only route that really destroys |
+| `POST` | `/history` | the versions `/write` and `/patch` replaced |
+| `POST` | `/revert` | go back to one of them |
 | `POST` | `/read` | read a file (text or base64) |
 | `POST` | `/write` | create / overwrite / append |
 | `POST` | `/list` | walk a directory |
@@ -410,6 +415,37 @@ Approvals are **off by default**, so an upgrade never starts blocking scripts
 you already have. `FOLDERHOST_UI=0` stops `/ui` being served at all.
 
 Full rules and examples: [docs/PERMISSIONS.md](docs/PERMISSIONS.md).
+
+## Undo
+
+The two things an agent gets wrong permanently are deleting and overwriting.
+Both now keep a copy, in `.folderhost` where the file API cannot reach it.
+
+**`/delete` moves, it does not unlink.** The file or folder lands in
+`.folderhost/trash/<id>/` with a manifest, and the response tells you the id:
+
+```json
+{"path":"src","deleted":true,"trashed":true,"trash_id":"20261213-184233-a1b2c3",
+ "bytes":18432,"restore":"POST /restore {\"id\": \"20261213-184233-a1b2c3\"}"}
+```
+
+`POST /trash` lists what is there, `POST /restore {"id": ...}` puts it back
+(refusing with `409` if something else now lives at that path), and
+`POST /purge` is the only route that really destroys. A move is a rename on the
+same volume, so a 5 GB folder costs nothing to undo.
+
+**`/write` and `/patch` keep the previous version.** `POST /history {"path":
+"src/app.py"}` lists them, `POST /revert {"path": ..., "id": ...}` goes back -
+and the revert snapshots what it replaced, so it is undoable too.
+
+```bash
+FOLDERHOST_TRASH=1          # 0 = deletes are permanent again
+FOLDERHOST_HISTORY=1        # 0 = no previous versions kept
+FOLDERHOST_HISTORY_KEEP=10  # versions per path
+```
+
+Neither is a backup: same disk, same user, and `/purge` removes them. They make
+a mistake survivable, not a disk failure.
 
 ## Several agents, one folder
 
@@ -590,6 +626,9 @@ Everything is an environment variable (or a CLI flag for `--root`, `--token`,
 | `FOLDERHOST_TOKENS` | unset | `name:token` pairs, one per agent |
 | `FOLDERHOST_LOCKS` | `1` | enable `/lock`, `/unlock`, `/locks` |
 | `FOLDERHOST_LOCK_TTL` | `300` | default lease length in seconds |
+| `FOLDERHOST_TRASH` | `1` | `/delete` moves to `.folderhost/trash` instead of unlinking |
+| `FOLDERHOST_HISTORY` | `1` | keep the previous contents of an overwritten file |
+| `FOLDERHOST_HISTORY_KEEP` | `10` | versions kept per path |
 | `FOLDERHOST_AUDIT_LOG` | unset | JSONL file, one line per action |
 | `FOLDERHOST_AUDIT_MAX_BYTES` | `10485760` | rotate the audit log past this size |
 | `FOLDERHOST_SHELL` | `bash` | shell used for `cmd` |

@@ -326,6 +326,81 @@
           ]
         }
       }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "list_trash",
+        "description": "What /delete has removed, with the id needed to restore it, and how much space the trash holds.",
+        "parameters": {
+          "type": "object",
+          "properties": {}
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "restore_path",
+        "description": "Put a deleted file or folder back where it came from. Fails with 409 if something now lives at that path unless overwrite is true.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "The trash id from list_trash."
+            },
+            "overwrite": {
+              "type": "boolean",
+              "description": "Replace whatever is there now. Default false."
+            }
+          },
+          "required": [
+            "id"
+          ]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "list_history",
+        "description": "The previous versions of a file that /write or /patch replaced, newest first.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "path"
+          ]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "revert_path",
+        "description": "Put a file back to one of its previous versions. The revert itself is snapshotted, so it can be undone.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string",
+              "description": "The version id from list_history."
+            }
+          },
+          "required": [
+            "path",
+            "id"
+          ]
+        }
+      }
     }
   ]
 }
