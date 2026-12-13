@@ -51,6 +51,48 @@ No auth. `{"ok": true, "service": "folderhost", "version": "1.0.0"}`
 * At most `FOLDERHOST_MAX_CONCURRENCY` commands run at once; extra calls get
   `429`.
 
+## `POST /spawn`
+```json
+{"cmd": "npm run dev", "cwd": "web", "name": "next-dev", "env": {"NODE_ENV": "development"}}
+```
+```json
+{"id":"4f9a1c07","pid":48123,"name":"next-dev","cmd":"npm run dev","cwd":"web",
+ "started_at":1765000000.42,"log":".folderhost/logs/4f9a1c07.log","running":true}
+```
+* Starts `cmd` detached and returns at once. stdout and stderr go to
+  `.folderhost/logs/<id>.log`, never to a pipe; stdin is empty.
+* `cwd` is jailed like `/exec` and the environment rules are the same: `env`
+  cannot override `HOME`, `TMPDIR`, `TMP`, `TEMP`, `PWD` or `FOLDERHOST`.
+* Tracked processes are killed when the server shuts down; the registry is in
+  memory, so a restart forgets them.
+* `400` empty `cmd`; `403` `cwd` outside the jail or inside `.folderhost`, or
+  spawning disabled (`FOLDERHOST_ALLOW_SPAWN=0`); `429` when
+  `FOLDERHOST_MAX_PROCESSES` is reached.
+
+## `POST /processes`
+```json
+{}
+```
+```json
+{"processes":[{"id":"4f9a1c07","pid":48123,"name":"next-dev","cmd":"npm run dev",
+ "cwd":"web","started_at":1765000000.42,"running":true,"exit_code":null,
+ "log":".folderhost/logs/4f9a1c07.log","age_s":93}],"max":5,"enabled":true}
+```
+`age_s` is seconds since `started_at`. Works with spawning disabled, so you can
+still see and kill what is running.
+
+## `POST /kill`
+`{"id": "4f9a1c07", "force": false}` →
+`{"id":"4f9a1c07","killed":true,"running":false,"exit_code":0}`
+`force: true` terminates at once; the default asks the process to stop first.
+`404` for an unknown `id`.
+
+## `POST /logs`
+`{"id": "4f9a1c07", "max_bytes": 4096, "tail": true}`
+Returns `{"id","content","size","truncated"}`. `tail` returns the most recent
+output; `max_bytes` defaults to `FOLDERHOST_SPAWN_LOG_BYTES`. `404` for an
+unknown `id`.
+
 ## `POST /read`
 ```json
 {"path": "src/app.py", "offset": 0, "max_bytes": 65536, "encoding": "utf-8"}

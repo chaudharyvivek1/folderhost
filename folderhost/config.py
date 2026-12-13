@@ -9,7 +9,7 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 
 
 class ConfigError(RuntimeError):
@@ -68,6 +68,10 @@ class Config:
     docs: bool = False                 # serve /docs and /openapi.json
     allow_ips: tuple[str, ...] = ()    # CIDR/IP allowlist; empty means anyone
     security_headers: bool = True      # send HSTS / nosniff / frame-deny
+    allow_spawn: bool = False          # /spawn family; off unless you ask
+    max_processes: int = 5             # simultaneously running spawned processes
+    spawn_ttl: int = 3_600             # seconds before a spawn is reaped
+    spawn_log_bytes: int = 1_048_576   # cap on a spawn log, and on one /logs read
     max_list_files: int = 20_000
     max_search_files: int = 5_000
     search_budget_s: int = 15
@@ -154,6 +158,10 @@ def load_config(root: str | Path | None = None, token: str | None = None,
         docs=_bool("FOLDERHOST_DOCS", False),
         allow_ips=_csv("FOLDERHOST_ALLOW_IPS"),
         security_headers=_bool("FOLDERHOST_SECURITY_HEADERS", True),
+        allow_spawn=_bool("FOLDERHOST_ALLOW_SPAWN", False),
+        max_processes=_int("FOLDERHOST_MAX_PROCESSES", 5),
+        spawn_ttl=_int("FOLDERHOST_SPAWN_TTL", 3_600),
+        spawn_log_bytes=_int("FOLDERHOST_SPAWN_LOG_BYTES", 1_048_576),
         max_list_files=_int("FOLDERHOST_MAX_LIST_FILES", 20_000),
         max_search_files=_int("FOLDERHOST_MAX_SEARCH_FILES", 5_000),
         search_budget_s=_int("FOLDERHOST_SEARCH_BUDGET_S", 15),
