@@ -390,7 +390,22 @@ path jail exists for, so the two routes that do lasting damage - `/spawn` and
    look like what it does.
 
 
-## Reporting
+## 10. Several agents on one folder (1.5.0)
+
+One token meant every agent was indistinguishable in the audit log, and a write
+could silently discard another agent's work.
+
+- **Named tokens** (`FOLDERHOST_TOKENS`) give each agent an identity; the audit
+  log, the approvals list and the process list all name it.
+- **Advisory locks** (`/lock`, `/unlock`, `/locks`) stop two agents building the
+  same tree. They are advisory on purpose: a determined caller can ignore a
+  lock, because a lock is not a sandbox. It is a signal an agent can see.
+- **`if_mtime` on `/write`** turns a lost update into a `409`.
+
+Residual: a lock protects nothing from a caller who never asks; it only stops
+cooperative ones. `423` is the same for "held by another agent" and "held by a
+lease you forgot", so the detail line names the holder and the remaining time.
+
 
 Found something? Open an issue at
 <https://github.com/chaudharyvivek1/folderhost/issues> with a reproduction.

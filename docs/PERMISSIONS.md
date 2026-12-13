@@ -84,3 +84,26 @@ or wait two minutes, and it returns:
 An upgrade that silently starts blocking `/delete` for 120 seconds would break
 every script and agent already using the folder. Turning it on is one line in
 `.env`, and the launcher writes that line - set to `1` - into a fresh install.
+
+## Several agents
+
+`FOLDERHOST_TOKENS=alice:<tok>,bob:<tok>` gives each agent its own identity.
+Every audit record then carries `agent`, and the widget shows it. A token that
+is not in the list is rejected exactly like a wrong password.
+
+`FOLDERHOST_LOCKS=1` (the default) enables advisory locks:
+
+| Route | Body | Does |
+|---|---|---|
+| `POST /lock` | `{"path","ttl_s","note"}` | take a lease; `423` if another agent holds it |
+| `POST /unlock` | `{"path"}` | release your own; `released: false` if it is not yours |
+| `POST /locks` | `{}` | list holders, notes and remaining seconds |
+
+A lock on a folder covers every path under it. `/write`, `/delete` and `/move`
+return `423 Locked` while somebody else holds a covering lock. Locks expire, so
+an agent that dies mid-task does not wedge the folder - the worst case is
+waiting out the lease.
+
+`POST /write` also takes `if_mtime`: the mtime you last saw. A mismatch is `409`
+with the current value, and nothing is written. That is the difference between a
+lost update and an error the agent can retry.

@@ -19,7 +19,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
-from . import approvals, executor, processes
+from . import agents, approvals, executor, processes
 from .config import VERSION, Config
 from .security import (
     PathEscape,
@@ -84,6 +84,19 @@ class WriteRequest(BaseModel):
     encoding: Literal["utf-8", "base64"] = "utf-8"
     append: bool = False
     create_dirs: bool = True
+    #: Optimistic concurrency: the mtime the caller last saw.  A mismatch is a
+    #: 409 instead of a silent overwrite of somebody else's work.
+    if_mtime: int | None = None
+
+
+class LockRequest(BaseModel):
+    path: str
+    ttl_s: int | None = Field(None, ge=1)
+    note: str = Field("", max_length=120)
+
+
+class UnlockRequest(BaseModel):
+    path: str
 
 
 class ListRequest(BaseModel):
@@ -134,7 +147,10 @@ class Audit:
     def log(self, **fields: Any) -> None:
         if not self.path:
             return
+        agent = agents.CURRENT_AGENT.get()
         record = {"ts": time.strftime("%Y-%m-%dT%H:%M:%S%z"), **fields}
+        if agent:
+            record.setdefault("agent", agent)
         line = json.dumps(record, ensure_ascii=False)
         with self._lock:
             try:
@@ -189,6 +205,8 @@ def create_app(config: Config) -> FastAPI:
         ttl_s=config.spawn_ttl,
         log_bytes=config.spawn_log_bytes,
     )
+    book = agents.TokenBook(config.token, config.named_tokens)
+    locks = agents.LockTable(ttl_s=config.lock_ttl, enabled=config.locks)
     queue = approvals.ApprovalQueue(
         enabled=config.approvals,
         routes=config.approve_routes,
@@ -298,7 +316,8 @@ def create_app(config: Config) -> FastAPI:
             request.headers.get("authorization"),
             request.headers.get("x-folderhost-token"),
         )
-        if not token_matches(config.token, presented):
+        agent = book.resolve(presented)
+        if agent is None:
             throttle.fail(ip)
             audit.log(ip=ip, action="auth_failed", path=request.url.path)
             raise HTTPException(
@@ -308,6 +327,8 @@ def create_app(config: Config) -> FastAPI:
                 headers={"WWW-Authenticate": "Bearer"},
             )
         throttle.reset(ip)
+        agents.CURRENT_AGENT.set(agent)
+        request.state.agent = agent
         return ip
 
     async def require_approval(route: str, summary: str, ip: str,
@@ -469,11 +490,28 @@ def create_app(config: Config) -> FastAPI:
         return payload
 
     @app.post("/write")
-    async def write_file(body: WriteRequest, ip: str = Depends(require_token)) -> dict[str, Any]:
+    async def write_file(body: WriteRequest, request: Request,
+                         ip: str = Depends(require_token)) -> dict[str, Any]:
         path = jail(body.path)
         await require_approval(
             "write", f"{body.path}  ({len(body.content)} chars)", ip
         )
+        who = getattr(request.state, "agent", "owner")
+        try:
+            locks.check(relpath(config.root, path), who)
+        except agents.Locked as exc:
+            raise HTTPException(423, str(exc)) from exc
+        if body.if_mtime is not None:
+            try:
+                current = int(path.stat().st_mtime) if path.exists() else 0
+            except OSError:
+                current = 0
+            if current != int(body.if_mtime):
+                raise HTTPException(
+                    409,
+                    f"{body.path} changed since you read it: mtime is {current}, "
+                    f"you sent {body.if_mtime}. Read it again before writing.",
+                )
         if path == config.root:
             raise HTTPException(400, "path must name a file, not the root folder")
         if path.is_dir():
@@ -549,6 +587,12 @@ def create_app(config: Config) -> FastAPI:
     async def move(body: MoveRequest, ip: str = Depends(require_token)) -> dict[str, Any]:
         src, dst = jail(body.src), jail(body.dst)
         await require_approval("move", f"{body.src} -> {body.dst}", ip)
+        try:
+            for target in (src, dst):
+                locks.check(relpath(config.root, target),
+                            agents.CURRENT_AGENT.get() or "owner")
+        except agents.Locked as exc:
+            raise HTTPException(423, str(exc)) from exc
         if not src.exists():
             raise HTTPException(404, f"source does not exist: {body.src}")
         if src == config.root:
@@ -598,6 +642,10 @@ def create_app(config: Config) -> FastAPI:
         path = jail(body.path)
         if path == config.root:
             raise HTTPException(400, "refusing to delete the root folder")
+        try:
+            locks.check(relpath(config.root, path), agents.CURRENT_AGENT.get() or "owner")
+        except agents.Locked as exc:
+            raise HTTPException(423, str(exc)) from exc
         if not path.exists():
             raise HTTPException(404, f"does not exist: {body.path}")
         if path.is_dir() and path.is_symlink():
@@ -777,6 +825,33 @@ def create_app(config: Config) -> FastAPI:
         audit.log(ip=ip, action="approval_decide", id=body.id,
                   allow=body.allow, applied=applied)
         return {"id": body.id, "allow": body.allow, "applied": applied}
+
+    # ------------------------------------------------------------------ locks
+    @app.post("/lock")
+    async def lock_path(body: LockRequest, ip: str = Depends(require_token)) -> dict[str, Any]:
+        path = jail(body.path)
+        who = agents.CURRENT_AGENT.get() or "owner"
+        try:
+            lock = locks.acquire(relpath(config.root, path), who, body.ttl_s,
+                                 body.note)
+        except agents.Locked as exc:
+            raise HTTPException(423, str(exc)) from exc
+        audit.log(ip=ip, action="lock", path=lock.path, ttl_s=lock.ttl_s)
+        return lock.as_dict()
+
+    @app.post("/unlock")
+    async def unlock_path(body: UnlockRequest,
+                          ip: str = Depends(require_token)) -> dict[str, Any]:
+        path = relpath(config.root, jail(body.path))
+        who = agents.CURRENT_AGENT.get() or "owner"
+        released = locks.release(path, who)
+        audit.log(ip=ip, action="unlock", path=path, released=released)
+        return {"path": path, "released": released}
+
+    @app.post("/locks")
+    async def list_locks(ip: str = Depends(require_token)) -> dict[str, Any]:
+        return {"locks": locks.list(), "enabled": locks.enabled,
+                "ttl_s": locks.default_ttl, "agent": agents.CURRENT_AGENT.get()}
 
     # ------------------------------------------------------- long-running jobs
     @app.post("/spawn")

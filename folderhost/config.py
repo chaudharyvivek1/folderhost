@@ -9,7 +9,7 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-VERSION = "1.4.0"
+VERSION = "1.5.0"
 
 
 class ConfigError(RuntimeError):
@@ -80,6 +80,9 @@ class Config:
     deny_cmds: tuple[str, ...] = ()     # regexes refused outright
     approval_ips: tuple[str, ...] = ()  # who may click; empty = any token holder
     ui: bool = True                    # serve the widget at /ui
+    named_tokens: tuple[str, ...] = ()  # "name:token" pairs, FOLDERHOST_TOKENS
+    locks: bool = True                 # advisory /lock leases
+    lock_ttl: int = 300                # seconds a lock survives by default
     max_list_files: int = 20_000
     max_search_files: int = 5_000
     search_budget_s: int = 15
@@ -178,6 +181,9 @@ def load_config(root: str | Path | None = None, token: str | None = None,
         deny_cmds=_csv("FOLDERHOST_DENY_CMDS"),
         approval_ips=_csv("FOLDERHOST_APPROVAL_IPS"),
         ui=_bool("FOLDERHOST_UI", True),
+        named_tokens=_csv("FOLDERHOST_TOKENS"),
+        locks=_bool("FOLDERHOST_LOCKS", True),
+        lock_ttl=_int("FOLDERHOST_LOCK_TTL", 300),
         max_list_files=_int("FOLDERHOST_MAX_LIST_FILES", 20_000),
         max_search_files=_int("FOLDERHOST_MAX_SEARCH_FILES", 5_000),
         search_budget_s=_int("FOLDERHOST_SEARCH_BUDGET_S", 15),
