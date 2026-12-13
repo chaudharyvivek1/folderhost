@@ -154,6 +154,13 @@ class ProcessRegistry:
             self.log_dir.mkdir(parents=True, exist_ok=True)
             pid_id = secrets.token_hex(4)
             log_path = self.log_dir / f"{pid_id}.log"
+            # Create it here, not in the drain thread: /logs must find a file
+            # the instant /spawn returns, even if the child has said nothing.
+            try:
+                os.close(os.open(log_path, os.O_CREAT | os.O_EXCL
+                                 | os.O_WRONLY, 0o600))
+            except OSError:
+                pass
             env = executor.build_env(self.root, env_extra)
 
             kwargs: dict = {}

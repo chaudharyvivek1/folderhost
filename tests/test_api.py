@@ -89,11 +89,17 @@ def test_exec_timeout_kills_process(client):
     assert body["duration_ms"] < 6000
 
 
-def test_exec_output_is_capped(client):
-    r = client.post("/exec", json={"cmd": py("print('A'*200000)")}, headers=auth())
+def test_exec_output_is_capped_but_keeps_both_ends(client):
+    # A failing build explains itself at the end, so the cap keeps the head
+    # and the tail and drops the middle, with a marker saying how much went.
+    r = client.post("/exec", json={"cmd": py(
+        "print('HEAD' + 'A'*200000 + 'TAIL')")}, headers=auth())
     body = r.json()
     assert body["truncated"] is True
-    assert len(body["stdout"]) <= 4096
+    assert body["stdout"].startswith("HEAD")
+    assert "TAIL" in body["stdout"]
+    assert "bytes dropped" in body["stdout"]
+    assert len(body["stdout"]) <= 4096 + 200
 
 
 def test_exec_env_extra(client):

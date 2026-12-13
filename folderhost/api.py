@@ -87,6 +87,21 @@ class WriteRequest(BaseModel):
     #: Optimistic concurrency: the mtime the caller last saw.  A mismatch is a
     #: 409 instead of a silent overwrite of somebody else's work.
     if_mtime: int | None = None
+    #: The same check at nanosecond precision.  Two writes inside one second
+    #: are invisible to if_mtime; this catches them.
+    if_mtime_ns: int | None = None
+
+
+class PatchRequest(BaseModel):
+    path: str
+    old: str = Field(..., min_length=1, description="Exact text to find.")
+    new: str = Field("", description="What to put in its place.")
+    count: int = Field(1, ge=0, description="0 replaces every occurrence.")
+    if_mtime_ns: int | None = None
+
+
+class StatRequest(BaseModel):
+    path: str
 
 
 class LockRequest(BaseModel):
@@ -344,6 +359,22 @@ def create_app(config: Config) -> FastAPI:
             audit.log(ip=ip, action="approval_granted", route=route,
                       id=decision["id"], how=decision.get("auto"))
 
+    def lock_name(rel: str) -> str:
+        """Jail-relative name for a lock, without following symlinks.
+
+        ``jail`` resolves links, which is right for reading and writing but
+        wrong for locking: a link is a path you may want to lease before
+        deleting it, and resolving it would either escape the jail or name the
+        target instead of the link.
+        """
+        raw = Path(rel)
+        target = raw if raw.is_absolute() else (config.root / raw)
+        try:
+            name = target.relative_to(config.root).as_posix()
+        except ValueError:
+            raise HTTPException(403, f"path is outside the jail: {rel}") from None
+        return name or "."
+
     def jail(rel: str | None) -> Path:
         try:
             path = resolve_in_root(config.root, rel)
@@ -468,7 +499,11 @@ def create_app(config: Config) -> FastAPI:
         if not path.is_file():
             raise HTTPException(404, f"not a file: {body.path}")
         limit = min(body.max_bytes or config.max_read, config.max_read)
-        size = path.stat().st_size
+        try:
+            info = path.stat()
+        except OSError as exc:
+            raise HTTPException(400, f"cannot stat {body.path}: {exc}") from exc
+        size = info.st_size
         try:
             with open_read(path) as fh:
                 fh.seek(min(body.offset, size))
@@ -478,6 +513,8 @@ def create_app(config: Config) -> FastAPI:
         payload: dict[str, Any] = {
             "path": relpath(config.root, path),
             "size": size,
+            "mtime": int(info.st_mtime),
+            "mtime_ns": int(info.st_mtime_ns),
             "offset": body.offset,
             "truncated": body.offset + len(data) < size,
             "encoding": body.encoding,
@@ -501,16 +538,26 @@ def create_app(config: Config) -> FastAPI:
             locks.check(relpath(config.root, path), who)
         except agents.Locked as exc:
             raise HTTPException(423, str(exc)) from exc
-        if body.if_mtime is not None:
+        if body.if_mtime is not None or body.if_mtime_ns is not None:
             try:
-                current = int(path.stat().st_mtime) if path.exists() else 0
+                stat = path.stat() if path.exists() else None
             except OSError:
-                current = 0
-            if current != int(body.if_mtime):
+                stat = None
+            current_s = int(stat.st_mtime) if stat else 0
+            current_ns = int(stat.st_mtime_ns) if stat else 0
+            if body.if_mtime_ns is not None:
+                ok = current_ns == int(body.if_mtime_ns)
+                sent = body.if_mtime_ns
+                current = current_ns
+            else:
+                ok = current_s == int(body.if_mtime)
+                sent = body.if_mtime
+                current = current_s
+            if not ok:
                 raise HTTPException(
                     409,
                     f"{body.path} changed since you read it: mtime is {current}, "
-                    f"you sent {body.if_mtime}. Read it again before writing.",
+                    f"you sent {sent}. Read it again before writing.",
                 )
         if path == config.root:
             raise HTTPException(400, "path must name a file, not the root folder")
@@ -623,6 +670,14 @@ def create_app(config: Config) -> FastAPI:
             ip,
         )
 
+        # The lock check runs before the symlink shortcut below: deleting a
+        # link is still deleting a path somebody may have leased.
+        lock_target = lock_name(body.path)
+        try:
+            locks.check(lock_target, agents.CURRENT_AGENT.get() or "owner")
+        except agents.Locked as exc:
+            raise HTTPException(423, str(exc)) from exc
+
         # A symlink is deleted as a link, never followed - even when its target
         # is outside the jail.  The link's own parent must be inside.
         try:
@@ -642,10 +697,6 @@ def create_app(config: Config) -> FastAPI:
         path = jail(body.path)
         if path == config.root:
             raise HTTPException(400, "refusing to delete the root folder")
-        try:
-            locks.check(relpath(config.root, path), agents.CURRENT_AGENT.get() or "owner")
-        except agents.Locked as exc:
-            raise HTTPException(423, str(exc)) from exc
         if not path.exists():
             raise HTTPException(404, f"does not exist: {body.path}")
         if path.is_dir() and path.is_symlink():
@@ -826,14 +877,100 @@ def create_app(config: Config) -> FastAPI:
                   allow=body.allow, applied=applied)
         return {"id": body.id, "allow": body.allow, "applied": applied}
 
+    @app.post("/patch")
+    async def patch_file(body: PatchRequest, request: Request,
+                         ip: str = Depends(require_token)) -> dict[str, Any]:
+        """Replace exact text in a file, refusing to guess.
+
+        One line change should not mean shipping the whole file back, and it
+        should not silently hit the wrong occurrence: a patch that matches
+        nothing, or more places than the caller allowed for, changes nothing.
+        """
+        path = jail(body.path)
+        if not path.is_file():
+            raise HTTPException(404, f"not a file: {body.path}")
+        who = getattr(request.state, "agent", "owner")
+        try:
+            locks.check(relpath(config.root, path), who)
+        except agents.Locked as exc:
+            raise HTTPException(423, str(exc)) from exc
+
+        try:
+            with open_read(path) as fh:
+                text = fh.read(config.max_read).decode("utf-8", "replace")
+        except OSError as exc:
+            raise HTTPException(400, f"cannot read {body.path}: {exc}") from exc
+
+        found = text.count(body.old)
+        if found == 0:
+            raise HTTPException(
+                409, f"{body.path} does not contain that text; nothing changed"
+            )
+        if found > 1 and body.count != 0:
+            raise HTTPException(
+                409,
+                f"{body.path} contains that text {found} times; pass count: 0 to "
+                "replace all of them, or more context to make it unique",
+            )
+
+        updated = text.replace(body.old, body.new) if body.count == 0 else \
+            text.replace(body.old, body.new, body.count)
+
+        if body.if_mtime_ns is not None:
+            current_ns = int(path.stat().st_mtime_ns)
+            if current_ns != int(body.if_mtime_ns):
+                raise HTTPException(
+                    409,
+                    f"{body.path} changed since you read it: mtime_ns is "
+                    f"{current_ns}, you sent {body.if_mtime_ns}",
+                )
+        try:
+            with open_write(path) as fh:
+                fh.write(updated.encode("utf-8"))
+        except OSError as exc:
+            raise HTTPException(400, f"cannot write {body.path}: {exc}") from exc
+
+        after = path.stat()
+        audit.log(ip=ip, action="patch", path=relpath(config.root, path),
+                  replacements=found if body.count == 0 else min(found, body.count))
+        return {
+            "path": relpath(config.root, path),
+            "replacements": found if body.count == 0 else min(found, body.count),
+            "bytes_written": len(updated.encode("utf-8")),
+            "mtime_ns": int(after.st_mtime_ns),
+        }
+
+    @app.post("/stat")
+    async def stat_path(body: StatRequest,
+                        ip: str = Depends(require_token)) -> dict[str, Any]:
+        """Size and version of a path, without shipping its contents."""
+        path = jail(body.path)
+        info = {"path": relpath(config.root, path), "exists": path.exists()}
+        if info["exists"]:
+            try:
+                st = path.stat()
+            except OSError as exc:
+                raise HTTPException(400, f"cannot stat {body.path}: {exc}") from exc
+            info.update({
+                "is_dir": path.is_dir(),
+                "is_file": path.is_file(),
+                "symlink": path.is_symlink(),
+                "size": st.st_size,
+                "mtime": int(st.st_mtime),
+                "mtime_ns": int(st.st_mtime_ns),
+            })
+        else:
+            info.update({"is_dir": False, "is_file": False, "symlink": False,
+                         "size": 0, "mtime": 0, "mtime_ns": 0})
+        return info
+
     # ------------------------------------------------------------------ locks
     @app.post("/lock")
     async def lock_path(body: LockRequest, ip: str = Depends(require_token)) -> dict[str, Any]:
-        path = jail(body.path)
+        name = lock_name(body.path)
         who = agents.CURRENT_AGENT.get() or "owner"
         try:
-            lock = locks.acquire(relpath(config.root, path), who, body.ttl_s,
-                                 body.note)
+            lock = locks.acquire(name, who, body.ttl_s, body.note)
         except agents.Locked as exc:
             raise HTTPException(423, str(exc)) from exc
         audit.log(ip=ip, action="lock", path=lock.path, ttl_s=lock.ttl_s)
@@ -842,7 +979,7 @@ def create_app(config: Config) -> FastAPI:
     @app.post("/unlock")
     async def unlock_path(body: UnlockRequest,
                           ip: str = Depends(require_token)) -> dict[str, Any]:
-        path = relpath(config.root, jail(body.path))
+        path = lock_name(body.path)
         who = agents.CURRENT_AGENT.get() or "owner"
         released = locks.release(path, who)
         audit.log(ip=ip, action="unlock", path=path, released=released)
