@@ -74,7 +74,7 @@ What you get:
   [3/3] testing the terminal through the public URL ...
 
 ==========================================================================
-  FOLDERHOST 1.3.0 - LIVE
+  FOLDERHOST 1.6.0 - LIVE
 ==========================================================================
   URL       https://random-words-here-1234.trycloudflare.com
   TOKEN     Tb9KFovDmCobfJ6YwALXP5HA-DlM6tDn_aoh544PWq8

@@ -109,6 +109,56 @@ TOOLS = [
         "inputSchema": {"type": "object", "properties": {}, "required": []},
     },
     {
+        "name": "patch_file",
+        "description": ("Replace exact text inside a file without resending the whole "
+                        "thing. Refuses to guess: 409 when the text is absent or present "
+                        "more often than count allows."),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string"},
+                "old": {"type": "string", "description": "Exact text to find."},
+                "new": {"type": "string", "description": "What to put in its place."},
+                "count": {"type": "integer", "description": "Occurrences to replace; 0 for all."},
+                "if_mtime_ns": {"type": "integer", "description": "Optimistic check."},
+            },
+            "required": ["path", "old"],
+        },
+    },
+    {
+        "name": "stat_path",
+        "description": ("Size, mtime and type of a path without reading its contents. "
+                        "Use mtime_ns with patch_file or write_file."),
+        "inputSchema": {
+            "type": "object",
+            "properties": {"path": {"type": "string"}},
+            "required": ["path"],
+        },
+    },
+    {
+        "name": "lock_path",
+        "description": ("Take a short lease on a path so another agent does not build "
+                        "the same tree at once. A folder lock covers everything under it."),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string"},
+                "ttl_s": {"type": "integer"},
+                "note": {"type": "string"},
+            },
+            "required": ["path"],
+        },
+    },
+    {
+        "name": "unlock_path",
+        "description": "Release a lock you hold. released:false means it belongs to somebody else.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"path": {"type": "string"}},
+            "required": ["path"],
+        },
+    },
+    {
         "name": "spawn_process",
         "description": ("Start a command that must keep running - a dev server, a watcher, "
                         "a queue worker. Returns at once with an id; output goes to a log "
@@ -163,6 +213,10 @@ ROUTES = {
     "list_files": "/list",
     "search_files": "/search",
     "server_info": "/info",
+    "patch_file": "/patch",
+    "stat_path": "/stat",
+    "lock_path": "/lock",
+    "unlock_path": "/unlock",
     "spawn_process": "/spawn",
     "list_processes": "/processes",
     "kill_process": "/kill",
@@ -197,7 +251,7 @@ def handle(msg: dict) -> dict | None:
         return _ok(msg_id, {
             "protocolVersion": PROTOCOL_VERSION,
             "capabilities": {"tools": {}},
-            "serverInfo": {"name": "folderhost", "version": "1.3.0"},
+            "serverInfo": {"name": "folderhost", "version": "1.6.0"},
         })
     if method in ("notifications/initialized", "initialized"):
         return None

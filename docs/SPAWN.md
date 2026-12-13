@@ -3,7 +3,7 @@
 `POST /exec` waits for the command and kills its process tree when the request
 ends. That is right for a test run or a build and wrong for anything meant to
 keep running: `npm run dev`, `uvicorn`, a file watcher, a queue worker.
-Version 1.3.0 adds four routes for that case:
+Four routes cover that case (added in 1.3.0):
 
 | Route | Does |
 |---|---|

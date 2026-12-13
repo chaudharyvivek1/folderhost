@@ -121,6 +121,17 @@ or WSL2.
 | Parallel commands | 2 | `FOLDERHOST_MAX_CONCURRENCY` |
 | Spawned processes | 5, reaped after 1 h | `FOLDERHOST_MAX_PROCESSES` / `FOLDERHOST_SPAWN_TTL` |
 | Spawn log kept | 1 MB | `FOLDERHOST_SPAWN_LOG_BYTES` |
+| Output kept per stream | 256 KB, head **and** tail | `FOLDERHOST_MAX_OUTPUT` |
+| Lock lease | 300 s | `FOLDERHOST_LOCK_TTL` |
+
+Two habits that save an agent from itself:
+
+- **`stat_path` before `write_file` or `patch_file`.** Pass the `mtime_ns` back
+  as `if_mtime_ns`; a `409` means somebody else edited the file and your copy is
+  stale. Retrying with fresh content is cheap, losing their edit is not.
+- **`lock_path` around anything long.** `npm install`, a build, a migration: take
+  a lease first, release it when done. Another agent that respects locks will
+  wait or come back, instead of both of you writing the same tree.
 
 For a single file bigger than 8 MB, write it in base64 chunks with
 `append: true`, or have the command download it itself.
