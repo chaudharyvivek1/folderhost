@@ -248,3 +248,14 @@ def test_widget_gets_a_csp_that_allows_its_own_inline_code(root):
     api = client.post("/approvals", json={}, headers=auth())
     assert "unsafe-inline" not in api.headers["content-security-policy"]
     assert api.headers["content-security-policy"].startswith("default-src 'none'")
+
+
+def test_a_browser_landing_on_root_is_sent_to_the_widget(root):
+    client = make(root)
+    page = client.get("/", headers={"accept": "text/html,application/xhtml+xml"},
+                      follow_redirects=False)
+    assert page.status_code == 302
+    assert page.headers["location"] == "/ui"
+    api = client.get("/", headers={"accept": "application/json"})
+    assert api.status_code == 200
+    assert api.json()["service"] == "folderhost"
