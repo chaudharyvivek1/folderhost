@@ -77,6 +77,33 @@ FOLDERHOST_REQUIRE_SANDBOX=0
 # Set this if you already run your own named cloudflared tunnel: the launcher
 # will use this URL and not start a second tunnel.
 # FOLDERHOST_PUBLIC_URL=https://box.example.com
+
+# -------------------------------------------------------------------------
+#  Permissions.
+#  The routes that can destroy something, or start something that outlives
+#  the request, can wait for a click in the widget at /ui.
+#  Everything else runs on the token alone.
+# -------------------------------------------------------------------------
+# 1 = ask before running the routes listed below
+FOLDERHOST_APPROVALS=1
+# Any of: spawn, delete, write, move, mkdir, exec
+FOLDERHOST_APPROVE_ROUTES=spawn,delete
+# Seconds a request waits for a click, and what happens when nobody clicks
+FOLDERHOST_APPROVAL_TIMEOUT=120
+FOLDERHOST_APPROVAL_DEFAULT=deny
+# Commands that skip the wait, or are refused outright. Regex, comma separated.
+# FOLDERHOST_APPROVE_CMDS=^npm run dev
+# FOLDERHOST_DENY_CMDS=rm -rf,curl
+# Who may click Allow / Deny. Empty means anyone holding the token.
+# FOLDERHOST_APPROVAL_IPS=203.0.113.7
+# The widget itself. 0 = do not serve /ui.
+FOLDERHOST_UI=1
+
+# Long-running processes (docs/SPAWN.md). Off until you set it to 1.
+FOLDERHOST_ALLOW_SPAWN=0
+FOLDERHOST_MAX_PROCESSES=5
+FOLDERHOST_SPAWN_TTL=3600
+FOLDERHOST_SPAWN_LOG_BYTES=1048576
 """
 
 
@@ -101,6 +128,15 @@ def ensure_env(path: Path = ENV_PATH, root: str | None = None,
             "FOLDERHOST_AUDIT_LOG": str(box / ".folderhost" / "audit.log"),
             "FOLDERHOST_SANDBOX": "auto",
             "FOLDERHOST_REQUIRE_SANDBOX": "0",
+            "FOLDERHOST_APPROVALS": "1",
+            "FOLDERHOST_APPROVE_ROUTES": "spawn,delete",
+            "FOLDERHOST_APPROVAL_TIMEOUT": "120",
+            "FOLDERHOST_APPROVAL_DEFAULT": "deny",
+            "FOLDERHOST_UI": "1",
+            "FOLDERHOST_ALLOW_SPAWN": "0",
+            "FOLDERHOST_MAX_PROCESSES": "5",
+            "FOLDERHOST_SPAWN_TTL": "3600",
+            "FOLDERHOST_SPAWN_LOG_BYTES": "1048576",
         }
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(

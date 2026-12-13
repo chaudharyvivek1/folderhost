@@ -351,6 +351,45 @@ platform-specific plumbing that the test suite here cannot exercise, so they are
 recorded as the next step rather than shipped untested.
 
 
+## 9. Approvals and the widget (1.4.0)
+
+The token is one secret standing between the internet and a shell on the
+machine. A token holder who is an over-eager agent is exactly the attacker the
+path jail exists for, so the two routes that do lasting damage - `/spawn` and
+`/delete` - can be made to wait for a human click.
+
+### What it protects
+
+- **A person is in the loop** for the routes that start something persistent or
+  remove something. `/exec` is unchanged: gating every command would make the
+  tool unusable.
+- **Deny patterns** refuse a command before it is ever offered, so a known-bad
+  pattern cannot be clicked through by mistake.
+- **Allow patterns** keep the prompt out of the way for the commands you run all
+  day.
+- **Approval addresses.** With `FOLDERHOST_APPROVAL_IPS` set, only those
+  addresses can press Allow or Deny, so a leaked token alone cannot approve its
+  own request.
+
+### What it does not protect
+
+1. **`/exec` is not gated by default**, and `exec` is in `FOLDERHOST_APPROVE_ROUTES`
+   only if you put it there. A token holder can still run anything one command
+   at a time.
+2. **The widget is served without a token.** `GET /ui` returns one static HTML
+   file; the page asks for the token and keeps it in `localStorage`. Anyone who
+   can reach `/ui` can load the page, but cannot read approvals without the
+   token.
+3. **Approvals are off unless `FOLDERHOST_APPROVALS=1`.** That is deliberate -
+   an upgrade must not start blocking scripts - but it means a `.env` copied
+   from an older install has no gate at all.
+4. **A timeout with `FOLDERHOST_APPROVAL_DEFAULT=allow`** runs the request. The
+   default is `deny`; changing it hands the decision back to the clock.
+5. **Regexes are matched against the command line only.** A command that reads
+   its real payload from a file, an environment variable or the network will not
+   look like what it does.
+
+
 ## Reporting
 
 Found something? Open an issue at

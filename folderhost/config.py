@@ -9,7 +9,7 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-VERSION = "1.3.0"
+VERSION = "1.4.0"
 
 
 class ConfigError(RuntimeError):
@@ -72,6 +72,14 @@ class Config:
     max_processes: int = 5             # simultaneously running spawned processes
     spawn_ttl: int = 3_600             # seconds before a spawn is reaped
     spawn_log_bytes: int = 1_048_576   # cap on a spawn log, and on one /logs read
+    approvals: bool = False            # gate the risky routes behind a click
+    approve_routes: tuple[str, ...] = ("spawn", "delete")
+    approval_timeout: int = 120        # seconds a request waits for a click
+    approval_default: str = "deny"     # what happens when nobody clicks
+    approve_cmds: tuple[str, ...] = ()  # regexes that skip the wait
+    deny_cmds: tuple[str, ...] = ()     # regexes refused outright
+    approval_ips: tuple[str, ...] = ()  # who may click; empty = any token holder
+    ui: bool = True                    # serve the widget at /ui
     max_list_files: int = 20_000
     max_search_files: int = 5_000
     search_budget_s: int = 15
@@ -162,6 +170,14 @@ def load_config(root: str | Path | None = None, token: str | None = None,
         max_processes=_int("FOLDERHOST_MAX_PROCESSES", 5),
         spawn_ttl=_int("FOLDERHOST_SPAWN_TTL", 3_600),
         spawn_log_bytes=_int("FOLDERHOST_SPAWN_LOG_BYTES", 1_048_576),
+        approvals=_bool("FOLDERHOST_APPROVALS", False),
+        approve_routes=_csv("FOLDERHOST_APPROVE_ROUTES") or ("spawn", "delete"),
+        approval_timeout=_int("FOLDERHOST_APPROVAL_TIMEOUT", 120),
+        approval_default=(os.environ.get("FOLDERHOST_APPROVAL_DEFAULT") or "deny").strip().lower(),
+        approve_cmds=_csv("FOLDERHOST_APPROVE_CMDS"),
+        deny_cmds=_csv("FOLDERHOST_DENY_CMDS"),
+        approval_ips=_csv("FOLDERHOST_APPROVAL_IPS"),
+        ui=_bool("FOLDERHOST_UI", True),
         max_list_files=_int("FOLDERHOST_MAX_LIST_FILES", 20_000),
         max_search_files=_int("FOLDERHOST_MAX_SEARCH_FILES", 5_000),
         search_budget_s=_int("FOLDERHOST_SEARCH_BUDGET_S", 15),
