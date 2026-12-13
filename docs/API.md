@@ -30,7 +30,7 @@ No auth. `{"ok": true, "service": "folderhost"}` - nothing else, on purpose.
 
 ## `GET|POST /info`
 ```json
-{"version":"1.6.0","root":"/home/me/box","host":"my-pc","platform":"Linux 6.8",
+{"version":"1.7.0","root":"/home/me/box","host":"my-pc","platform":"Linux 6.8",
  "python":"3.12.3","cpu_count":16,"disk":{"total":...,"free":...,"used":...},
  "sandbox":"none","isolated":false,"sandbox_network":true,"limits":{"default_timeout":60,"max_timeout":300,
  "max_output_bytes":262144,"max_read_bytes":2097152,"max_concurrency":2},
@@ -189,6 +189,49 @@ appears more often than `count` allows and `count` is not `0`. Optional
 {"path":"src/app.py","exists":true,"is_dir":false,"is_file":true,
  "symlink":false,"size":31,"mtime":1765000000,"mtime_ns":1765000000123456789}
 ```
+
+## `POST /trash`
+```json
+{}
+```
+```json
+{"entries":[{"id":"20261213-184233-a1b2c3","path":"src","kind":"dir","bytes":18432,
+             "files":12,"agent":"alice","deleted_at":1765000000.0,"age_s":42.1}],
+ "enabled":true,"bytes":18432}
+```
+
+## `POST /restore`
+```json
+{"id": "20261213-184233-a1b2c3", "overwrite": false}
+```
+```json
+{"id":"20261213-184233-a1b2c3","path":"src","restored":true}
+```
+`409` when something lives at that path again and `overwrite` is false.
+
+## `POST /purge`
+```json
+{"id": "20261213-184233-a1b2c3"}
+```
+or `{"all": true}`. The only irreversible route in the API.
+
+## `POST /history`
+```json
+{"path": "src/app.py"}
+```
+```json
+{"path":"src/app.py","versions":[{"id":"1765000000123456789","bytes":31,
+  "saved_at":1765000000.0,"agent":"alice"}],"enabled":true,"keep":10}
+```
+
+## `POST /revert`
+```json
+{"path": "src/app.py", "id": "1765000000123456789"}
+```
+```json
+{"path":"src/app.py","reverted_to":"1765000000123456789","bytes":31}
+```
+The revert snapshots what it replaced, so it can itself be reverted.
 
 ## `POST /list`
 ```json

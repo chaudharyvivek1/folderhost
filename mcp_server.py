@@ -159,6 +159,47 @@ TOOLS = [
         },
     },
     {
+        "name": "list_trash",
+        "description": ("What /delete has removed, with the id needed to restore it, "
+                        "and how much space the trash holds."),
+        "inputSchema": {"type": "object", "properties": {}, "required": []},
+    },
+    {
+        "name": "restore_path",
+        "description": ("Put a deleted file or folder back where it came from. 409 if "
+                        "something now lives there unless overwrite is true."),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "id": {"type": "string", "description": "Trash id from list_trash."},
+                "overwrite": {"type": "boolean"},
+            },
+            "required": ["id"],
+        },
+    },
+    {
+        "name": "list_history",
+        "description": "The previous versions of a file that /write or /patch replaced.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"path": {"type": "string"}},
+            "required": ["path"],
+        },
+    },
+    {
+        "name": "revert_path",
+        "description": ("Put a file back to a previous version. The revert is itself "
+                        "snapshotted, so it can be undone."),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string"},
+                "id": {"type": "string", "description": "Version id from list_history."},
+            },
+            "required": ["path", "id"],
+        },
+    },
+    {
         "name": "spawn_process",
         "description": ("Start a command that must keep running - a dev server, a watcher, "
                         "a queue worker. Returns at once with an id; output goes to a log "
@@ -217,6 +258,10 @@ ROUTES = {
     "stat_path": "/stat",
     "lock_path": "/lock",
     "unlock_path": "/unlock",
+    "list_trash": "/trash",
+    "restore_path": "/restore",
+    "list_history": "/history",
+    "revert_path": "/revert",
     "spawn_process": "/spawn",
     "list_processes": "/processes",
     "kill_process": "/kill",
@@ -251,7 +296,7 @@ def handle(msg: dict) -> dict | None:
         return _ok(msg_id, {
             "protocolVersion": PROTOCOL_VERSION,
             "capabilities": {"tools": {}},
-            "serverInfo": {"name": "folderhost", "version": "1.6.0"},
+            "serverInfo": {"name": "folderhost", "version": "1.7.0"},
         })
     if method in ("notifications/initialized", "initialized"):
         return None

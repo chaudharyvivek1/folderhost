@@ -103,6 +103,11 @@ FOLDERHOST_UI=1
 # widget can name who did what. The main FOLDERHOST_TOKEN still works, as
 # "owner".
 # FOLDERHOST_TOKENS=alice:paste-a-token-here,bob:and-another-one
+# Undo: /delete goes to .folderhost/trash, and overwrites keep the previous
+# version. Both are restorable through the API and the widget.
+FOLDERHOST_TRASH=1
+FOLDERHOST_HISTORY=1
+FOLDERHOST_HISTORY_KEEP=10
 # Advisory locks so two agents do not build the same tree at once.
 FOLDERHOST_LOCKS=1
 FOLDERHOST_LOCK_TTL=300
@@ -141,6 +146,9 @@ def ensure_env(path: Path = ENV_PATH, root: str | None = None,
             "FOLDERHOST_APPROVAL_TIMEOUT": "120",
             "FOLDERHOST_APPROVAL_DEFAULT": "deny",
             "FOLDERHOST_UI": "1",
+            "FOLDERHOST_TRASH": "1",
+            "FOLDERHOST_HISTORY": "1",
+            "FOLDERHOST_HISTORY_KEEP": "10",
             "FOLDERHOST_LOCKS": "1",
             "FOLDERHOST_LOCK_TTL": "300",
             "FOLDERHOST_ALLOW_SPAWN": "0",

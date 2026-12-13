@@ -190,6 +190,8 @@
               aria-controls="pane-processes" aria-selected="false" tabindex="-1">Processes</button>
       <button type="button" role="tab" id="tab-locks" data-tab="locks"
               aria-controls="pane-locks" aria-selected="false" tabindex="-1">Locks</button>
+      <button type="button" role="tab" id="tab-trash" data-tab="trash"
+              aria-controls="pane-trash" aria-selected="false" tabindex="-1">Trash</button>
       <button type="button" role="tab" id="tab-rules" data-tab="rules"
               aria-controls="pane-rules" aria-selected="false" tabindex="-1">Rules</button>
     </div>
@@ -205,6 +207,10 @@
       <div class="fh-pane" id="pane-locks" role="tabpanel" aria-labelledby="tab-locks" hidden>
         <div id="fh-locknote" class="fh-note" hidden></div>
         <div id="fh-locks"></div>
+      </div>
+      <div class="fh-pane" id="pane-trash" role="tabpanel" aria-labelledby="tab-trash" hidden>
+        <div id="fh-trashnote" class="fh-note" hidden></div>
+        <div id="fh-trash"></div>
       </div>
       <div class="fh-pane" id="pane-rules" role="tabpanel" aria-labelledby="tab-rules" hidden>
         <dl id="fh-rules"></dl>
@@ -233,10 +239,11 @@
   var apprList = el('fh-approvals'), procList = el('fh-processes');
   var procNote = el('fh-procnote'), rulesDl = el('fh-rules'), tabCount = el('fh-tabcount');
   var lockList = el('fh-locks'), lockNote = el('fh-locknote');
+  var trashList = el('fh-trash'), trashNote = el('fh-trashnote');
 
   var token = readStore(TOKEN_KEY) || '';
   var state = { open: false, tab: 'approvals', pending: [], procs: [], procMeta: null,
-                locks: [], lockMeta: null };
+                locks: [], lockMeta: null, trash: [], trashMeta: null };
   var rules = null;                 // last `rules` object seen from /approvals
   var busy = {};                    // ids with an action in flight
   var rows = { appr: {}, proc: {} };  // id -> cached nodes, so polls update in place
@@ -369,6 +376,54 @@
       var who = (l.agent || 'owner') + (l.note ? ' — ' + l.note : '');
       row.appendChild(node('div', 'fh-sum', who));
       lockList.appendChild(row);
+    }
+  }
+
+  function pollTrash() {
+    return api('/trash', {}).then(function (data) {
+      state.trash = Array.isArray(data.entries) ? data.entries : [];
+      state.trashMeta = { enabled: data.enabled, bytes: data.bytes };
+      renderTrash();
+    });
+  }
+
+  function renderTrash() {
+    var list = state.trash || [], m = state.trashMeta || {};
+    trashNote.hidden = false;
+    trashNote.textContent = m.enabled === false
+      ? 'trash is off — deletes are permanent on this server'
+      : (list.length ? Math.round((m.bytes || 0) / 1024) + ' KB held · /purge is the only way to lose it'
+                     : 'deleted files wait here until you purge them');
+    trashList.textContent = '';
+    if (!list.length) {
+      trashList.appendChild(node('div', 'fh-empty', 'Nothing in the trash.'));
+      return;
+    }
+    for (var i = 0; i < list.length; i++) {
+      var e = list[i];
+      var row = node('div', 'fh-row');
+      var top = node('div', 'fh-top');
+      top.appendChild(node('span', 'fh-route', '/' + String(e.path || '?')));
+      top.appendChild(node('span', 'fh-age', fmtDur(e.age_s) + ' ago'));
+      row.appendChild(top);
+      var bits = [(e.agent || 'owner'), e.kind || 'file'];
+      if (e.bytes != null) bits.push(Math.round(e.bytes / 1024) + ' KB');
+      row.appendChild(node('div', 'fh-sum', bits.join(' · ')));
+      var acts = node('div', 'fh-acts');
+      var btn = node('button', 'fh-btn sm', 'Restore');
+      btn.type = 'button';
+      btn.disabled = !!busy[e.id];
+      btn.addEventListener('click', function (id, path) {
+        return function (ev) {
+          var b = ev.currentTarget;
+          b.disabled = true;
+          api('/restore', { id: id }).then(function () { return pollTrash(); })
+            .catch(function (err) { setError(err.message); b.disabled = false; });
+        };
+      }(e.id, e.path));
+      acts.appendChild(btn);
+      row.appendChild(acts);
+      trashList.appendChild(row);
     }
   }
 
@@ -604,6 +659,11 @@
     }
     body.scrollTop = 0;
     if (name === 'rules') renderRules();
+    if (name === 'trash' && token) {
+      if (state.trash.length) renderTrash();
+      pollTrash().then(function () { setConnected(true); })
+        .catch(function (e) { setConnected(false); setError(e.message); });
+    }
     if (name === 'locks' && token) {
       if (state.locks.length) renderLocks();
       pollLocks().then(function () { setConnected(true); })
