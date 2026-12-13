@@ -118,6 +118,7 @@ def test_rules_are_reported():
                           allow_cmds=("^git ",), deny_cmds=("rm -rf",),
                           allowed_ips=("10.0.0.0/8",))
     rules = queue.rules()
+    assert rules["enabled"] is True
     assert rules["approve_routes"] == ["spawn", "delete"]
     assert rules["timeout_s"] == 90
     assert rules["default"] == "deny"
@@ -138,6 +139,15 @@ def test_approvals_endpoint_shape(root):
     assert body["pending"] == []
     assert body["rules"]["approve_routes"] == ["spawn", "delete"]
     assert body["rules"]["default"] == "deny"
+
+
+def test_rules_say_whether_the_gate_is_on(root):
+    """A disabled gate must be visible: otherwise an idle server and a switched-off
+    one look identical in the widget."""
+    off = make(root).post("/approvals", json={}, headers=auth()).json()
+    assert off["rules"]["enabled"] is False
+    on = make(root, approvals=True).post("/approvals", json={}, headers=auth()).json()
+    assert on["rules"]["enabled"] is True
 
 
 def test_approvals_requires_the_token(root):

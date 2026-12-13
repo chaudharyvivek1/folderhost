@@ -514,7 +514,10 @@
     rulesDl.textContent = '';
     if (!rules) { rulesDl.appendChild(node('div', 'fh-empty', 'Rules arrive with the first poll.')); return; }
     var routes = (rules.approve_routes || []).map(function (x) { return '/' + String(x).replace(/^\//, ''); });
-    pair('Routes needing approval', routes.length ? routes.join(', ') : 'none', true);
+    // 'enabled' is the only field that says whether the gate is actually on;
+    // without it a disabled server looks identical to an idle one.
+    pair('Approvals', rules.enabled === false ? 'off - everything runs on the token alone' : 'on');
+    pair('Routes needing approval', rules.enabled === false ? 'not applied' : (routes.length ? routes.join(', ') : 'none'), true);
     pair('Approval timeout', rules.timeout_s != null ? fmtDur(rules.timeout_s) : 'not set');
     pair('If nobody answers', rules.default ? String(rules.default) : 'not set');
     pair('Command allow patterns', (rules.allow_cmds || []).length ? rules.allow_cmds.join('\n') : 'none listed', true);

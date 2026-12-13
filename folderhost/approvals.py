@@ -102,6 +102,7 @@ class ApprovalQueue:
 
     def rules(self) -> dict:
         return {
+            "enabled": self.enabled,
             "approve_routes": list(self.routes),
             "timeout_s": self.timeout_s,
             "default": self.default,
