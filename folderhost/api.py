@@ -24,6 +24,8 @@ from .config import VERSION, Config
 from .security import (
     PathEscape,
     extract_token,
+    ip_allowed,
+    is_protected,
     is_within,
     open_read,
     open_write,
@@ -189,6 +191,33 @@ def create_app(config: Config) -> FastAPI:
             )
         return await call_next(request)
 
+    @app.middleware("http")
+    async def add_security_headers(request: Request, call_next):
+        """Baseline browser hardening on every response.
+
+        The API returns JSON, never HTML, so the policy can be maximally
+        strict.  HSTS is only sent over https, which is the tunnel's case.
+        """
+        response = await call_next(request)
+        if config.security_headers:
+            headers = response.headers
+            headers.setdefault("X-Content-Type-Options", "nosniff")
+            headers.setdefault("X-Frame-Options", "DENY")
+            headers.setdefault("Referrer-Policy", "no-referrer")
+            headers.setdefault("Cross-Origin-Resource-Policy", "same-origin")
+            headers.setdefault("Cross-Origin-Opener-Policy", "same-origin")
+            headers.setdefault(
+                "Content-Security-Policy",
+                "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
+            )
+            headers.setdefault("Cache-Control", "no-store")
+            proto = request.headers.get("x-forwarded-proto", "").lower()
+            if request.url.scheme == "https" or proto == "https":
+                headers.setdefault(
+                    "Strict-Transport-Security", "max-age=31536000"
+                )
+        return response
+
     def _peer(request: Request) -> str:
         """Address of the socket peer.  cloudflared connects from loopback."""
         return request.client.host if request.client else "unknown"
@@ -208,6 +237,11 @@ def create_app(config: Config) -> FastAPI:
 
     async def require_token(request: Request) -> str:
         ip = client_ip(request)
+        if not ip_allowed(config.allow_ips, ip):
+            audit.log(ip=ip, action="ip_denied", path=request.url.path)
+            raise HTTPException(
+                403, "This address is not allowed to use this server."
+            )
         if not throttle.check(ip):
             raise HTTPException(429, "Too many failed attempts. Try again later.")
         presented = extract_token(
@@ -228,14 +262,21 @@ def create_app(config: Config) -> FastAPI:
 
     def jail(rel: str | None) -> Path:
         try:
-            return resolve_in_root(config.root, rel)
+            path = resolve_in_root(config.root, rel)
         except PathEscape as exc:
             raise HTTPException(403, str(exc)) from exc
+        if is_protected(config.root, path):
+            raise HTTPException(
+                403, "the .folderhost state folder is not served by the API"
+            )
+        return path
 
     # ------------------------------------------------------------------ meta
     @app.get("/")
     async def index() -> dict[str, Any]:
-        return {"service": "folderhost", "version": VERSION,
+        # Unauthenticated, so it must not fingerprint the build: the version
+        # lives behind the token at /info.
+        return {"service": "folderhost", "ok": True,
                 "hint": "GET /healthz, then POST /exec with your token."}
 
     @app.get("/healthz")
@@ -402,6 +443,9 @@ def create_app(config: Config) -> FastAPI:
             current_path = Path(current)
             if len(current_path.parts) - base_depth >= body.depth:
                 dirs[:] = []
+            # Never walk into the server's own state folder.
+            dirs[:] = [d for d in dirs
+                       if not is_protected(config.root, current_path / d)]
             if not body.show_hidden:
                 dirs[:] = [d for d in dirs if not d.startswith(".")]
                 files = [f for f in files if not f.startswith(".")]
@@ -519,6 +563,8 @@ def create_app(config: Config) -> FastAPI:
                 stopped_early = True
                 break
             current_path = Path(current)
+            dirs[:] = [d for d in dirs
+                       if not is_protected(config.root, current_path / d)]
             for name in files:
                 if not fnmatch.fnmatch(name, body.glob):
                     continue

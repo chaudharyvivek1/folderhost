@@ -40,10 +40,22 @@ class ExecResult:
 
 # Environment variables passed through to the child.  Everything else is
 # dropped so an API caller cannot inherit your shell's secrets.
+#
+# The Windows block is not cosmetic: Winsock needs SystemRoot to load its
+# service provider, so without it every networked program inside /exec dies
+# with WinError 10106 - "The requested service provider could not be loaded
+# or initialized" - including pip, git, curl and python's urllib.
 _PASSTHROUGH = (
     "PATH", "LANG", "LC_ALL", "LC_CTYPE", "TERM", "TZ", "TMPDIR",
     "PYTHONPATH", "VIRTUAL_ENV", "CONDA_PREFIX", "JAVA_HOME", "GOPATH",
     "CARGO_HOME", "NODE_PATH", "NVM_DIR", "SSH_AUTH_SOCK",
+    # Windows
+    "SystemRoot", "SYSTEMROOT", "windir", "SystemDrive", "ComSpec",
+    "PATHEXT", "OS", "PROCESSOR_ARCHITECTURE", "PROCESSOR_IDENTIFIER",
+    "NUMBER_OF_PROCESSORS", "ProgramFiles", "ProgramFiles(x86)",
+    "ProgramW6432", "CommonProgramFiles", "ProgramData", "APPDATA",
+    "LOCALAPPDATA", "USERPROFILE", "HOMEDRIVE", "HOMEPATH", "PUBLIC",
+    "ALLUSERSPROFILE", "USERNAME", "USERDOMAIN", "COMPUTERNAME",
 )
 
 _DEFAULT_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"

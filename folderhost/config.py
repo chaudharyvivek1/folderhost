@@ -9,7 +9,7 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 
 
 class ConfigError(RuntimeError):
@@ -27,6 +27,13 @@ def _int(name: str, default: int, minimum: int = 1) -> int:
     if value < minimum:
         raise ConfigError(f"{name} must be >= {minimum}, got {value}")
     return value
+
+
+def _csv(name: str) -> tuple[str, ...]:
+    """Comma or whitespace separated list, e.g. an IP allowlist."""
+    raw = os.environ.get(name) or ""
+    parts = [p.strip() for chunk in raw.split(",") for p in chunk.split()]
+    return tuple(p for p in parts if p)
 
 
 def _bool(name: str, default: bool) -> bool:
@@ -59,6 +66,8 @@ class Config:
     allow_delete: bool = True
     trust_proxy: bool = False          # trust CF-Connecting-IP from any peer
     docs: bool = False                 # serve /docs and /openapi.json
+    allow_ips: tuple[str, ...] = ()    # CIDR/IP allowlist; empty means anyone
+    security_headers: bool = True      # send HSTS / nosniff / frame-deny
     max_list_files: int = 20_000
     max_search_files: int = 5_000
     search_budget_s: int = 15
@@ -143,6 +152,8 @@ def load_config(root: str | Path | None = None, token: str | None = None,
         allow_delete=_bool("FOLDERHOST_ALLOW_DELETE", True),
         trust_proxy=_bool("FOLDERHOST_TRUST_PROXY", False),
         docs=_bool("FOLDERHOST_DOCS", False),
+        allow_ips=_csv("FOLDERHOST_ALLOW_IPS"),
+        security_headers=_bool("FOLDERHOST_SECURITY_HEADERS", True),
         max_list_files=_int("FOLDERHOST_MAX_LIST_FILES", 20_000),
         max_search_files=_int("FOLDERHOST_MAX_SEARCH_FILES", 5_000),
         search_budget_s=_int("FOLDERHOST_SEARCH_BUDGET_S", 15),
