@@ -141,6 +141,94 @@
           "required": []
         }
       }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "spawn_process",
+        "description": "Start a command that must keep running (a dev server, a watcher, a queue worker). Returns at once with an id. Output goes to a log file; read it with read_process_logs. Only available when FOLDERHOST_ALLOW_SPAWN=1.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "cmd": {
+              "type": "string",
+              "description": "Full command line, run through the shell."
+            },
+            "cwd": {
+              "type": "string",
+              "description": "Working directory relative to the folder root. Default '.'."
+            },
+            "name": {
+              "type": "string",
+              "description": "Short label for listing. Defaults to the first word of cmd."
+            }
+          },
+          "required": [
+            "cmd"
+          ]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "list_processes",
+        "description": "List the spawned processes this server is tracking, with pid, running state, exit code, age and TTL.",
+        "parameters": {
+          "type": "object",
+          "properties": {}
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "kill_process",
+        "description": "Stop a spawned process by id. Waits five seconds for a graceful stop before forcing it.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "The id returned by spawn_process."
+            },
+            "force": {
+              "type": "boolean",
+              "description": "Skip the grace period. Default false."
+            }
+          },
+          "required": [
+            "id"
+          ]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "read_process_logs",
+        "description": "Read the output of a spawned process. The log is capped, so ask for a tail rather than the whole file.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "The id returned by spawn_process."
+            },
+            "max_bytes": {
+              "type": "integer",
+              "description": "Bytes to return. Defaults to FOLDERHOST_SPAWN_LOG_BYTES."
+            },
+            "tail": {
+              "type": "boolean",
+              "description": "Return the end of the log rather than the start. Default true."
+            }
+          },
+          "required": [
+            "id"
+          ]
+        }
+      }
     }
   ]
 }

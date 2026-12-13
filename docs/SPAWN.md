@@ -210,6 +210,34 @@ in `.env` when you want a dev server to survive between calls.
   `setsid` escapes the group `/kill` signals. Neither cap is a security
   boundary; on Windows and macOS there is no sandbox behind them at all.
 
+## Screenshots and browser automation
+
+A spawned dev server plus a headless browser is the cheapest way to check that a
+page actually renders. Chrome, Edge and Chromium all speak the same protocol, so
+a browser is usually already present. For a separate Chromium:
+
+```powershell
+winget install --id Chromium.Chromium
+```
+
+On macOS `brew install --cask chromium`, on Debian/Ubuntu
+`sudo apt install chromium`.
+
+Render one page to a PNG. Keep `cwd` on the folder that holds the page and use
+relative paths, so nothing has to be escaped twice:
+
+```json
+{"cmd": "\"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe\" --headless=new --disable-gpu --hide-scrollbars --window-size=1200,820 --user-data-dir=.folderhost\\chrome --screenshot=shot.png page.html", "cwd": "web"}
+```
+
+The command exits when the image is written, so `/exec` is enough; `/spawn` is
+for the dev server the page is served from. Read the image back with
+`POST /read {"path": "web/shot.png", "encoding": "base64"}`.
+
+`--user-data-dir` points at `.folderhost/chrome` deliberately: the profile stays
+out of the folder listing, and the file API already refuses `.folderhost`, so it
+cannot be served by accident.
+
 ## When not to use it
 
 - **One-shot commands belong in `/exec`.** `npm install`, `pytest`, `git

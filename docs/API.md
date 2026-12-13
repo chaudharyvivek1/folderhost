@@ -21,14 +21,16 @@ opt-in.
 
 ## `GET /`
 No auth. A one-line banner so a human who opens the URL in a browser is not
-confused: `{"service":"folderhost","version":"1.1.0","hint":"..."}`.
+confused: `{"service":"folderhost","ok":true,"hint":"..."}`. The version is
+deliberately absent: an unauthenticated caller should not learn which build to
+attack. It is available behind the token at `/info`.
 
 ## `GET /healthz`
-No auth. `{"ok": true, "service": "folderhost", "version": "1.0.0"}`
+No auth. `{"ok": true, "service": "folderhost"}` - nothing else, on purpose.
 
 ## `GET|POST /info`
 ```json
-{"version":"1.0.0","root":"/home/me/box","host":"my-pc","platform":"Linux 6.8",
+{"version":"1.3.0","root":"/home/me/box","host":"my-pc","platform":"Linux 6.8",
  "python":"3.12.3","cpu_count":16,"disk":{"total":...,"free":...,"used":...},
  "sandbox":"none","isolated":false,"sandbox_network":true,"limits":{"default_timeout":60,"max_timeout":300,
  "max_output_bytes":262144,"max_read_bytes":2097152,"max_concurrency":2},
@@ -156,11 +158,11 @@ unsandboxed server, not a failure. Use it after every config change.
 |---|---|
 | 400 | Bad request / not a directory / not empty |
 | 401 | Missing or wrong token |
-| 403 | Path outside the jail, or delete disabled |
+| 403 | Path outside the jail, inside `.folderhost`, delete disabled, spawning disabled, or address not in `FOLDERHOST_ALLOW_IPS` |
 | 404 | Path does not exist |
 | 409 | Destination exists |
 | 413 | Content too large (also returned before parsing, for an oversized `Content-Length`) |
-| 429 | Too many failed tokens, or server busy |
+| 429 | Too many failed tokens, server busy, or the spawn cap is reached |
 | 500 | Server-side failure (e.g. bwrap missing) |
 
 Error bodies look like `{"detail": "path is outside the jail: ../secret"}`.

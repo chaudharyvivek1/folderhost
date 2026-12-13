@@ -108,6 +108,52 @@ TOOLS = [
         "description": "CPU, disk, platform and limits of the machine serving the folder.",
         "inputSchema": {"type": "object", "properties": {}, "required": []},
     },
+    {
+        "name": "spawn_process",
+        "description": ("Start a command that must keep running - a dev server, a watcher, "
+                        "a queue worker. Returns at once with an id; output goes to a log "
+                        "file. Only works when FOLDERHOST_ALLOW_SPAWN=1."),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "cmd": {"type": "string", "description": "Full command line, run through the shell."},
+                "cwd": {"type": "string", "description": "Relative to the folder root. Default '.'."},
+                "name": {"type": "string", "description": "Short label. Defaults to the first word of cmd."},
+            },
+            "required": ["cmd"],
+        },
+    },
+    {
+        "name": "list_processes",
+        "description": "List spawned processes with pid, running state, exit code, age and TTL.",
+        "inputSchema": {"type": "object", "properties": {}, "required": []},
+    },
+    {
+        "name": "kill_process",
+        "description": "Stop a spawned process by id, waiting five seconds before forcing it.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "id": {"type": "string", "description": "The id returned by spawn_process."},
+                "force": {"type": "boolean", "description": "Skip the grace period. Default false."},
+            },
+            "required": ["id"],
+        },
+    },
+    {
+        "name": "read_process_logs",
+        "description": ("Read the output of a spawned process. The log is capped, so ask for "
+                        "a tail rather than the whole file."),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "id": {"type": "string", "description": "The id returned by spawn_process."},
+                "max_bytes": {"type": "integer", "description": "Bytes to return."},
+                "tail": {"type": "boolean", "description": "End of the log rather than the start. Default true."},
+            },
+            "required": ["id"],
+        },
+    },
 ]
 
 ROUTES = {
@@ -117,6 +163,10 @@ ROUTES = {
     "list_files": "/list",
     "search_files": "/search",
     "server_info": "/info",
+    "spawn_process": "/spawn",
+    "list_processes": "/processes",
+    "kill_process": "/kill",
+    "read_process_logs": "/logs",
 }
 
 
@@ -147,7 +197,7 @@ def handle(msg: dict) -> dict | None:
         return _ok(msg_id, {
             "protocolVersion": PROTOCOL_VERSION,
             "capabilities": {"tools": {}},
-            "serverInfo": {"name": "folderhost", "version": "1.0.0"},
+            "serverInfo": {"name": "folderhost", "version": "1.3.0"},
         })
     if method in ("notifications/initialized", "initialized"):
         return None

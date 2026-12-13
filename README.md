@@ -32,6 +32,9 @@ the risk. Read [Security model](#security-model) before you expose it.
   binary-safe via base64.
 - **Bounded by design.** Max timeout, max output, max file size, max parallel
   commands — a runaway agent cannot fork-bomb the box or flood the tunnel.
+- **Long-running processes, opt-in.** `POST /spawn` starts a dev server that
+  outlives the request, with a lifetime, a cap and a size-capped log. Off by
+  default, because a spawned process is not sandboxed either.
 - **Audit log.** One JSON line per action: who, what, exit code, duration.
 - **Three isolation levels.** plain process → `bubblewrap` (Linux) → Docker, with
   `/selftest` to prove which one you are actually running.
@@ -71,7 +74,7 @@ What you get:
   [3/3] testing the terminal through the public URL ...
 
 ==========================================================================
-  FOLDERHOST 1.1.0 - LIVE
+  FOLDERHOST 1.3.0 - LIVE
 ==========================================================================
   URL       https://random-words-here-1234.trycloudflare.com
   TOKEN     Tb9KFovDmCobfJ6YwALXP5HA-DlM6tDn_aoh544PWq8
@@ -168,6 +171,16 @@ FOLDERHOST_MAX_TIMEOUT=300
 FOLDERHOST_AUDIT_LOG=D:\Vivek\box\.folderhost\audit.log
 FOLDERHOST_SANDBOX=auto
 FOLDERHOST_REQUIRE_SANDBOX=0
+
+# Long-running processes - off unless you ask
+FOLDERHOST_ALLOW_SPAWN=1
+FOLDERHOST_MAX_PROCESSES=5
+FOLDERHOST_SPAWN_TTL=3600
+FOLDERHOST_SPAWN_LOG_BYTES=1048576
+
+# Optional hardening
+FOLDERHOST_SECURITY_HEADERS=1
+# FOLDERHOST_ALLOW_IPS=203.0.113.7,198.51.100.0/24
 ```
 
 Change the folder or the password, run `python -m folderhost up` again, done. A
@@ -272,7 +285,11 @@ the agent inside the folder.
 |---|---|---|
 | `GET` | `/healthz` | liveness, no token |
 | `GET/POST` | `/info` | machine, disk, limits |
-| `POST` | `/exec` | run a shell command |
+| `POST` | `/exec` | run a shell command and wait for it |
+| `POST` | `/spawn` | start a command that outlives the request |
+| `POST` | `/processes` | list the spawned processes being tracked |
+| `POST` | `/kill` | stop one spawned process |
+| `POST` | `/logs` | read a spawned process's output |
 | `POST` | `/read` | read a file (text or base64) |
 | `POST` | `/write` | create / overwrite / append |
 | `POST` | `/list` | walk a directory |
@@ -289,9 +306,10 @@ map of the API).
 ## Long-running processes
 
 `/exec` waits for the command and kills its process tree when the request ends,
-so `npm run dev` cannot survive. `POST /spawn` starts a command detached, sends
-its stdout and stderr to a log file, and returns at once. `POST /processes`,
-`POST /kill` and `POST /logs` list, stop and read those processes.
+so `npm run dev` cannot survive. `POST /spawn` starts a command in its own
+process group, drains its stdout and stderr into a size-capped log file, and
+returns at once. `POST /processes`, `POST /kill` and `POST /logs` list, stop and
+read those processes.
 
 ```bash
 curl -sS $URL/spawn -H "Authorization: Bearer $TOKEN" \
@@ -303,6 +321,37 @@ is reaped after an hour (`FOLDERHOST_SPAWN_TTL`), and tracked processes are
 killed when the server stops. The registry is in memory, so a restart forgets
 them. A spawned process is not sandboxed - the same
 caveat as `/exec`. Full reference: [docs/SPAWN.md](docs/SPAWN.md).
+
+### Browser automation and screenshots
+
+A Chrome-protocol browser is almost always already installed - Chrome, Edge or
+Chromium - so rendering a page needs no download. For a separate Chromium that
+is not your daily browser:
+
+```powershell
+winget install --id Chromium.Chromium
+```
+
+On macOS: `brew install --cask chromium`. On Debian/Ubuntu:
+`sudo apt install chromium`.
+
+Then render a page to a PNG inside the folder, with `cwd` set to where the page
+lives:
+
+```json
+{"cmd": "\"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe\" --headless=new --disable-gpu --hide-scrollbars --window-size=1200,820 --user-data-dir=.folderhost\\chrome --screenshot=shot.png page.html"}
+```
+
+Pull the result back with `POST /read {"path": "shot.png", "encoding": "base64"}`.
+
+Two habits worth keeping:
+
+- Point `--user-data-dir` at `.folderhost/chrome`. The profile stays out of the
+  folder listing, and the file API already refuses `.folderhost`, so a stray
+  profile cannot be served by accident.
+- Pair it with `/spawn`: start the dev server, screenshot it, and read the build
+  output from `/logs`. That is a real check - the page rendered, the server
+  compiled - without a browser window on the host.
 
 ## Security model
 
@@ -380,6 +429,12 @@ Everything is an environment variable (or a CLI flag for `--root`, `--token`,
 | `FOLDERHOST_MAX_SEARCH_FILES` | `5000` | files a `/search` may open |
 | `FOLDERHOST_SEARCH_BUDGET_S` | `15` | wall-clock budget for `/search` |
 | `FOLDERHOST_ALLOW_DELETE` | `1` | set `0` to disable `/delete` |
+| `FOLDERHOST_SECURITY_HEADERS` | `1` | send HSTS / nosniff / frame-deny / CSP |
+| `FOLDERHOST_ALLOW_IPS` | unset | IP or CIDR allowlist; empty means anyone with the token |
+| `FOLDERHOST_ALLOW_SPAWN` | `0` | set `1` to allow `/spawn` |
+| `FOLDERHOST_MAX_PROCESSES` | `5` | spawns that may run at once |
+| `FOLDERHOST_SPAWN_TTL` | `3600` | seconds before a spawn is reaped; `0` disables |
+| `FOLDERHOST_SPAWN_LOG_BYTES` | `1048576` | cap on one spawn log, and on one `/logs` read |
 | `FOLDERHOST_AUDIT_LOG` | unset | JSONL file, one line per action |
 | `FOLDERHOST_AUDIT_MAX_BYTES` | `10485760` | rotate the audit log past this size |
 | `FOLDERHOST_SHELL` | `bash` | shell used for `cmd` |

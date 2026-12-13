@@ -119,6 +119,8 @@ or WSL2.
 | File read | 2 MB | `FOLDERHOST_MAX_READ` |
 | File write | 8 MB | `FOLDERHOST_MAX_FILE_WRITE` |
 | Parallel commands | 2 | `FOLDERHOST_MAX_CONCURRENCY` |
+| Spawned processes | 5, reaped after 1 h | `FOLDERHOST_MAX_PROCESSES` / `FOLDERHOST_SPAWN_TTL` |
+| Spawn log kept | 1 MB | `FOLDERHOST_SPAWN_LOG_BYTES` |
 
 For a single file bigger than 8 MB, write it in base64 chunks with
 `append: true`, or have the command download it itself.
