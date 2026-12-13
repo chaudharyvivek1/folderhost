@@ -286,6 +286,24 @@ Full request/response shapes: [docs/API.md](docs/API.md). Swagger at `/docs`
 when `FOLDERHOST_DOCS=1` (off by default: an unauthenticated schema is a free
 map of the API).
 
+## Long-running processes
+
+`/exec` waits for the command and kills its process tree when the request ends,
+so `npm run dev` cannot survive. `POST /spawn` starts a command detached, sends
+its stdout and stderr to a log file, and returns at once. `POST /processes`,
+`POST /kill` and `POST /logs` list, stop and read those processes.
+
+```bash
+curl -sS $URL/spawn -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" -d '{"cmd":"npm run dev","cwd":"web"}'
+```
+
+Spawning is off by default (`FOLDERHOST_ALLOW_SPAWN=1` turns it on), a process
+is reaped after an hour (`FOLDERHOST_SPAWN_TTL`), and tracked processes are
+killed when the server stops. The registry is in memory, so a restart forgets
+them. A spawned process is not sandboxed - the same
+caveat as `/exec`. Full reference: [docs/SPAWN.md](docs/SPAWN.md).
+
 ## Security model
 
 There are two separate promises here, and only one of them is free.

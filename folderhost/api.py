@@ -19,7 +19,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from . import executor
+from . import executor, processes
 from .config import VERSION, Config
 from .security import (
     PathEscape,
@@ -46,6 +46,24 @@ class ExecRequest(BaseModel):
     cwd: str = Field(".", description="Working directory, relative to the jail root.")
     timeout: int | None = Field(None, description="Seconds; clamped to the server maximum.")
     env: dict[str, str] | None = Field(None, description="Extra environment variables.")
+
+
+class SpawnRequest(BaseModel):
+    cmd: str = Field(..., description="Command line to start detached, run through the shell.")
+    cwd: str = Field(".", description="Working directory, relative to the jail root.")
+    name: str | None = Field(None, max_length=64, description="Label for /processes.")
+    env: dict[str, str] | None = Field(None, description="Extra environment variables.")
+
+
+class KillRequest(BaseModel):
+    id: str
+    force: bool = Field(False, description="SIGKILL / taskkill /F instead of asking.")
+
+
+class LogsRequest(BaseModel):
+    id: str
+    max_bytes: int | None = Field(None, ge=1)
+    tail: bool = Field(True, description="Return the end of the log, not the start.")
 
 
 class ReadRequest(BaseModel):
@@ -159,6 +177,13 @@ class Throttle:
 def create_app(config: Config) -> FastAPI:
     audit = Audit(config.audit_log, config.audit_max_bytes)
     throttle = Throttle()
+    registry = processes.ProcessRegistry(
+        root=config.root,
+        max_processes=config.max_processes,
+        enabled=config.allow_spawn,
+        ttl_s=config.spawn_ttl,
+        log_bytes=config.spawn_log_bytes,
+    )
     started_at = time.time()
 
     # Exact concurrency accounting (a Semaphore cannot be inspected reliably).
@@ -673,10 +698,69 @@ def create_app(config: Config) -> FastAPI:
             ),
         }
 
+    # ------------------------------------------------------- long-running jobs
+    @app.post("/spawn")
+    async def spawn(body: SpawnRequest,
+                    ip: str = Depends(require_token)) -> dict[str, Any]:
+        """Start a command detached and return at once.
+
+        ``/exec`` waits for its command and kills the tree afterwards, which is
+        why a dev server cannot survive it.  Here stdout/stderr go to a log
+        file, so no pipe outlives the request.
+        """
+        cwd = jail(body.cwd)
+        if not cwd.is_dir():
+            raise HTTPException(400, f"cwd is not a directory: {body.cwd}")
+        try:
+            item = await asyncio.to_thread(
+                registry.start, body.cmd, cwd, body.name, body.env, config.shell
+            )
+        except processes.SpawnDisabled as exc:
+            raise HTTPException(403, str(exc)) from exc
+        except processes.TooManyProcesses as exc:
+            raise HTTPException(429, str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        audit.log(ip=ip, action="spawn", id=item.id, pid=item.pid,
+                  cmd=body.cmd[:300], cwd=relpath(config.root, cwd))
+        return item.as_dict()
+
+    @app.post("/processes")
+    async def list_processes(ip: str = Depends(require_token)) -> dict[str, Any]:
+        return {"processes": registry.list(),
+                "max": registry.max_processes,
+                "enabled": registry.enabled,
+                "ttl_s": registry.ttl_s,
+                "log_bytes": registry.log_bytes}
+
+    @app.post("/kill")
+    async def kill_process(body: KillRequest,
+                           ip: str = Depends(require_token)) -> dict[str, Any]:
+        try:
+            result = await asyncio.to_thread(registry.kill, body.id, body.force)
+        except processes.UnknownProcess as exc:
+            raise HTTPException(404, f"unknown process id: {body.id}") from exc
+        audit.log(ip=ip, action="kill", id=body.id, killed=result["killed"])
+        return result
+
+    @app.post("/logs")
+    async def process_logs(body: LogsRequest,
+                           ip: str = Depends(require_token)) -> dict[str, Any]:
+        limit = min(body.max_bytes or config.spawn_log_bytes,
+                    config.spawn_log_bytes)
+        try:
+            return registry.read_log(body.id, limit, body.tail)
+        except processes.UnknownProcess as exc:
+            raise HTTPException(404, f"unknown process id: {body.id}") from exc
+
     # ------------------------------------------------------------------ misc
     def _bump(delta: int) -> None:
         nonlocal running
         running += delta
+
+    # A spawned process must not outlive the server that tracks it: the
+    # registry is in memory, so an orphan would be unkillable through the API.
+    app.router.add_event_handler("shutdown", registry.shutdown)
 
     return app
 

@@ -4,7 +4,7 @@
 internet through a tunnel. This document says exactly what it protects, what it
 does not, and what the last audit found.
 
-Version audited: **1.2.0**. Test suite: **191 tests, 1 skipped** (`pytest -q`),
+Version audited: **1.3.0**. Test suite: **211 tests, 1 skipped** (`pytest -q`),
 including a dedicated attack-vector file, `tests/test_security.py`.
 
 ---
@@ -281,6 +281,70 @@ with `type C:\\Windows\\win.ini`. The API is jailed; the shell is not. On Window
 the only real jail is the Docker image (WSL2 backend) or a separate VM. Until
 then, treat the token as root on that machine, and run `/selftest` to see the
 truth rather than the promise.
+
+
+## 8. Long-running processes (1.3.0)
+
+`/exec` waits for its command and kills the tree afterwards, so a dev server
+cannot survive it. `POST /spawn` starts a command detached, `POST /processes`
+lists it, `POST /kill` stops it and `POST /logs` reads its output. That
+capability is a deliberate widening of the blast radius, and the defaults
+reflect it.
+
+### What is enforced
+
+- **Off by default.** `FOLDERHOST_ALLOW_SPAWN=0` unless the operator sets it.
+  Every other route stays available, so a process started while spawning was on
+  can still be listed, read and killed after it is turned off.
+- **A lifetime.** `FOLDERHOST_SPAWN_TTL=3600`; a reaper stops anything older and
+  marks it `expired`. A process cannot outlive the hour without a new `/spawn`.
+- **A cap.** `FOLDERHOST_MAX_PROCESSES=5`, reserved under a lock so concurrent
+  calls cannot all pass the check. This counts spawns, not their children - a
+  single spawn that forks 500 processes is still one entry. It is a guard
+  against a looping agent, not a security boundary.
+- **A bounded log.** Output goes through a pipe the server drains into
+  `.folderhost/logs/<id>.log`, opened `O_CREAT|O_EXCL` with mode `0600`, and
+  writing stops at `FOLDERHOST_SPAWN_LOG_BYTES`. Surplus output is read and
+  discarded, so the child never blocks and the disk never fills. A pre-planted
+  symlink at a log path makes the open fail rather than write through it.
+- **The same jail for `cwd`** as `/exec`, the same environment rules (`HOME` and
+  `TMPDIR` inside the jail, fixed whitelist, reserved names refused), and empty
+  stdin.
+- **Killed on shutdown**, and the log is inside `.folderhost`, which the file
+  API still refuses with `403` - `/logs` is the only way to read it.
+- **Kill only while tracked as running.** `/kill` refuses to signal a PID the
+  registry already sees as exited, which closes the ordinary PID-reuse window.
+
+### Residual risks - read these
+
+1. **A spawned process is never sandboxed**, not even with `FOLDERHOST_SANDBOX=bwrap`
+   or inside a Linux host that has bubblewrap installed: it is started directly,
+   not through `bwrap`. With the Docker image the container is still the jail.
+2. **Orphans after a crash.** The registry is in memory and the child is
+   detached, so `kill -9` on the server, a power cut or a panic leaves it
+   running with no id to kill through the API. Clean shutdown kills it; nothing
+   else does.
+3. **`setsid` grandchildren escape `/kill`.** POSIX kills the process group;
+   a child that creates its own session survives it. Windows `taskkill /T`
+   follows the tree, so this is a POSIX-only gap.
+4. **`force: false` is a no-op on Windows.** A `DETACHED_PROCESS` has no console
+   to send CTRL_BREAK to, so Windows is always a hard kill. POSIX sends SIGTERM,
+   waits five seconds, then SIGKILL.
+5. **The log is agent-writable.** It lives inside the jail, so a caller with the
+   token can read, truncate or delete it through the file API. It is not an
+   audit trail; `FOLDERHOST_AUDIT_LOG` is.
+6. **The folder can be held open.** A process whose `cwd` is the root, or that
+   holds a handle inside it, can block moving or deleting the folder on Windows.
+7. **A process that binds a port is reachable on that port**, bypassing the
+   tunnel and the token entirely. Bind to `127.0.0.1` inside the jail, not
+   `0.0.0.0`.
+
+### Not implemented, and why
+
+Job objects with `KILL_ON_JOB_CLOSE` (Windows) and cgroup v2 `pids.max`
+(Linux) would bound descendants at the kernel and survive a crash. Both need
+platform-specific plumbing that the test suite here cannot exercise, so they are
+recorded as the next step rather than shipped untested.
 
 
 ## Reporting
