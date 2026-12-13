@@ -223,16 +223,19 @@ winget install --id Chromium.Chromium
 On macOS `brew install --cask chromium`, on Debian/Ubuntu
 `sudo apt install chromium`.
 
-Render one page to a PNG. Keep `cwd` on the folder that holds the page and use
-relative paths, so nothing has to be escaped twice:
+Render one page to a PNG:
 
 ```json
-{"cmd": "\"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe\" --headless=new --disable-gpu --hide-scrollbars --window-size=1200,820 --user-data-dir=.folderhost\\chrome --screenshot=shot.png page.html", "cwd": "web"}
+{"cmd": "\"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe\" --headless=new --disable-gpu --hide-scrollbars --window-size=1200,820 --user-data-dir=\"C:\\Users\\me\\box\\.folderhost\\chrome\" --screenshot=\"C:\\Users\\me\\box\\shot.png\" http://127.0.0.1:3000", "cwd": "."}
 ```
+
+Give `--screenshot` and `--user-data-dir` **absolute** paths. Chrome resolves
+them against its own working directory rather than the request's, so a relative
+`--screenshot=shot.png` fails with `Access is denied. (0x5)`.
 
 The command exits when the image is written, so `/exec` is enough; `/spawn` is
 for the dev server the page is served from. Read the image back with
-`POST /read {"path": "web/shot.png", "encoding": "base64"}`.
+`POST /read {"path": "shot.png", "encoding": "base64"}`.
 
 `--user-data-dir` points at `.folderhost/chrome` deliberately: the profile stays
 out of the folder listing, and the file API already refuses `.folderhost`, so it
