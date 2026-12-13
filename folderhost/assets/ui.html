@@ -235,6 +235,8 @@
   var drag = null, suppressClick = false;
 
   // localStorage throws in some private-mode configurations, so every access is guarded
+  function forgetStore(k) { try { localStorage.removeItem(k); } catch (e) {} }
+
   function readStore(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function writeStore(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* private mode */ } }
   function dropStore(k) { try { localStorage.removeItem(k); } catch (e) { /* ignore */ } }
@@ -710,7 +712,21 @@
 
   /* ---------------- boot ---------------- */
 
+  function resetFab() {
+    fab.style.left = 'auto';
+    fab.style.top = '50%';
+    fab.style.right = '18px';
+    fab.style.transform = 'translateY(-50%)';
+  }
+
   (function restorePosition() {
+    // /ui#reset forgets a dragged position - the way back if the circle ever
+    // ends up somewhere you cannot see or click.
+    if (location.hash === '#reset') {
+      forgetStore(POS_KEY);
+      resetFab();
+      return;
+    }
     var saved = readStore(POS_KEY);
     if (!saved) return;
     try {
@@ -721,6 +737,16 @@
       }
     } catch (e) { /* ignore a corrupt entry */ }
   })();
+
+  // Last line of defence: if the circle is not on screen after layout - a stale
+  // saved position, a viewport that shrank, a panel covering it - put it back
+  // where it started. A widget nobody can see is a widget that does not exist.
+  window.addEventListener('load', function () {
+    var r = fab.getBoundingClientRect();
+    var off = r.right < 8 || r.bottom < 8 ||
+              r.left > window.innerWidth - 8 || r.top > window.innerHeight - 8;
+    if (off || r.width === 0) { forgetStore(POS_KEY); resetFab(); }
+  });
 
   renderAuth();
   updateBadge();
