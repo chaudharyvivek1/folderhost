@@ -327,15 +327,19 @@ reflect it.
 3. **`setsid` grandchildren escape `/kill`.** POSIX kills the process group;
    a child that creates its own session survives it. Windows `taskkill /T`
    follows the tree, so this is a POSIX-only gap.
-4. **`force: false` is a no-op on Windows.** A `DETACHED_PROCESS` has no console
-   to send CTRL_BREAK to, so Windows is always a hard kill. POSIX sends SIGTERM,
-   waits five seconds, then SIGKILL.
-5. **The log is agent-writable.** It lives inside the jail, so a caller with the
+4. **`force: false` is a no-op on Windows.** The child has no console of its
+   own to send CTRL_BREAK to, so Windows is always a taskkill. POSIX sends
+   SIGTERM, waits five seconds, then SIGKILL.
+5. **A spawned process shares the server's console.** `DETACHED_PROCESS` would
+   separate it, but on Windows 11 a detached child's redirected stdout never
+   reaches the log pipe, which made `/logs` silently useless. The trade is
+   deliberate: closing the server's terminal window can take the child with it.
+6. **The log is agent-writable.** It lives inside the jail, so a caller with the
    token can read, truncate or delete it through the file API. It is not an
    audit trail; `FOLDERHOST_AUDIT_LOG` is.
-6. **The folder can be held open.** A process whose `cwd` is the root, or that
+7. **The folder can be held open.** A process whose `cwd` is the root, or that
    holds a handle inside it, can block moving or deleting the folder on Windows.
-7. **A process that binds a port is reachable on that port**, bypassing the
+8. **A process that binds a port is reachable on that port**, bypassing the
    tunnel and the token entirely. Bind to `127.0.0.1` inside the jail, not
    `0.0.0.0`.
 

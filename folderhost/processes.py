@@ -4,8 +4,9 @@
 so ``npm run dev`` or ``uvicorn`` can never survive it.  A spawned process is
 different in four ways:
 
-* it is started detached (Windows ``DETACHED_PROCESS``, POSIX
-  ``start_new_session``) so it outlives the request that started it;
+* it is started in its own process group (Windows
+  ``CREATE_NEW_PROCESS_GROUP``, POSIX ``start_new_session``) so it outlives the
+  request that started it and ignores Ctrl+C aimed at the server;
 * its output goes through a pipe this module drains into a log file, so nothing
   can block the launcher and the log stops growing at a fixed size;
 * it has a lifetime (``FOLDERHOST_SPAWN_TTL``, an hour by default) and is
@@ -35,7 +36,13 @@ from . import executor
 from .security import relpath
 
 # Windows process creation flags.
-_DETACHED_PROCESS = 0x00000008
+#
+# Only CREATE_NEW_PROCESS_GROUP.  DETACHED_PROCESS was tried first and dropped:
+# a detached process gets no console, and its redirected stdout never reaches
+# the pipe - measured on Windows 11, where the log stayed silent and empty for
+# as long as the process ran.  A new process group is enough to survive the
+# request, and it also means Ctrl+C in the server's console does not reach the
+# child.
 _CREATE_NEW_PROCESS_GROUP = 0x00000200
 
 _IS_WINDOWS = os.name == "nt"
@@ -151,7 +158,7 @@ class ProcessRegistry:
 
             kwargs: dict = {}
             if _IS_WINDOWS:
-                kwargs["creationflags"] = _DETACHED_PROCESS | _CREATE_NEW_PROCESS_GROUP
+                kwargs["creationflags"] = _CREATE_NEW_PROCESS_GROUP
             else:
                 kwargs["start_new_session"] = True
 
@@ -320,8 +327,9 @@ class ProcessRegistry:
         if pid is None:
             return
         if _IS_WINDOWS:
-            # A DETACHED_PROCESS has no console, so there is no graceful signal
-            # to send: "force" is the only thing Windows can do here.
+            # The child has no console of its own to send CTRL_BREAK to, so
+            # there is no graceful signal: taskkill is the only option, and
+            # "force" only decides whether it gets /F.
             args = ["taskkill", "/T", "/PID", str(pid)]
             if force:
                 args.insert(1, "/F")
