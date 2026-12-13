@@ -22,9 +22,11 @@ process is **not** sandboxed, exactly like `/exec`; see [When not to use it](#wh
   stops growing at `FOLDERHOST_SPAWN_LOG_BYTES`: the surplus is read and thrown
   away so the child never blocks on a full pipe and the disk never fills.
 - stdin is empty. The command cannot read from your terminal.
-- The child is started detached: `DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP`
-  on Windows, `start_new_session=True` on POSIX. It survives the request that
-  started it.
+- The child gets its own process group: `CREATE_NEW_PROCESS_GROUP` on Windows,
+  `start_new_session=True` on POSIX. It survives the request that started it,
+  and Ctrl+C in the server's console does not reach it. `DETACHED_PROCESS` is
+  deliberately not used: a detached process has no console and its redirected
+  stdout never reaches the log.
 - `cwd` is jailed exactly like `/exec`, and the environment is built by the
   same rules: `HOME` and `TMPDIR` point into the jail, only a fixed whitelist of
   variables is passed through, and caller-supplied `env` cannot override
