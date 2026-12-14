@@ -9,7 +9,7 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-VERSION = "1.10.0"
+VERSION = "1.11.0"
 
 
 class ConfigError(RuntimeError):
@@ -27,6 +27,25 @@ def _int(name: str, default: int, minimum: int = 1) -> int:
     if value < minimum:
         raise ConfigError(f"{name} must be >= {minimum}, got {value}")
     return value
+
+
+def _workspaces_path(raw: str | None) -> Path | None:
+    """The workspace file, or None for the single-root shape.
+
+    Set explicitly it must exist; left unset, a ``workspaces.json`` beside the
+    project is picked up if there is one.  Silence is not an option: a file
+    somebody wrote and the server ignored would be worse than no feature.
+    """
+    text = (raw or "").strip()
+    if text:
+        path = Path(text).expanduser()
+        if not path.is_file():
+            raise ConfigError(f"FOLDERHOST_WORKSPACES points at {path}, which is not a file")
+        return path.resolve()
+    for candidate in (Path("workspaces.json"), Path(__file__).resolve().parent.parent / "workspaces.json"):
+        if candidate.is_file():
+            return candidate.resolve()
+    return None
 
 
 def _csv(name: str) -> tuple[str, ...]:
@@ -82,6 +101,7 @@ class Config:
     ui: bool = True                    # serve the widget at /ui
     named_tokens: tuple[str, ...] = ()  # "name:token[:role]" pairs, FOLDERHOST_TOKENS
     token_ttl: int = 0                 # seconds a token lives; 0 = until restart
+    workspaces_file: Path | None = None  # FOLDERHOST_WORKSPACES: a JSON file
     mcp: bool = True                   # serve MCP over HTTP at POST /mcp
     oauth_clients: tuple[str, ...] = ()  # "id:secret[:role]" for /oauth/token
     oauth_ttl: int = 3_600             # seconds an issued OAuth token lives
@@ -191,6 +211,7 @@ def load_config(root: str | Path | None = None, token: str | None = None,
         ui=_bool("FOLDERHOST_UI", True),
         named_tokens=_csv("FOLDERHOST_TOKENS"),
         token_ttl=_int("FOLDERHOST_TOKEN_TTL", 0, minimum=0),
+        workspaces_file=_workspaces_path(os.environ.get("FOLDERHOST_WORKSPACES")),
         mcp=_bool("FOLDERHOST_MCP", True),
         oauth_clients=_csv("FOLDERHOST_OAUTH_CLIENTS"),
         oauth_ttl=_int("FOLDERHOST_OAUTH_TTL", 3_600),

@@ -5,6 +5,26 @@ Notable changes to `folderhost`, newest first, in
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Release dates are
 not recorded in this repository, so the headings carry none.
 
+## [1.11.0] - Phase 3, workspaces
+
+### Added
+- Named workspaces: several roots in one instance, selected per request with
+  `X-Folderhost-Workspace`. No header means the default, so existing clients are
+  untouched. `POST /workspaces` lists what is served and what was skipped.
+- A per-workspace role ceiling. The effective role is the lesser of the token's
+  and the workspace's, so a `viewer` workspace stays read-only for everyone.
+- `/api/v2/...` — the same routes under a version prefix, additive only.
+- `folderhost/workspaces.py`, `docs/WORKSPACES.md`, `workspaces.json.example`.
+
+### Changed
+- The path jail, the file routes, `/exec`'s working directory, trash, history and
+  locks are all per workspace now.
+- A broken `workspaces.json` stops the server with a sentence rather than a
+  traceback from inside a request.
+
+### Security
+- A refusal now names the workspace and the ceiling that produced it.
+
 ## [1.10.0] - Phase 2, MCP over HTTP
 
 ### Added

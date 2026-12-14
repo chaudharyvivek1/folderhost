@@ -435,7 +435,8 @@ def test_the_refusal_detail_names_the_identity_and_the_role_not_the_token(root):
         f"/write: alice (viewer) must be refused, got {response.status_code}"
     )
     detail = _detail(response)
-    assert detail == "alice (viewer) cannot write", (
+    # The workspace is named too, since 1.11.0: a refusal has to say where.
+    assert detail.startswith("alice (viewer) cannot write"), (
         "the contract fixes the detail as '<identity> (<role>) cannot "
         f"<capability>', got {detail!r}"
     )
@@ -445,7 +446,7 @@ def test_the_refusal_detail_names_the_identity_and_the_role_not_the_token(root):
     # hard-coded to the first caller.
     other = client.post("/delete", json=BODY["/delete"], headers=auth(BOB_TOKEN))
     assert other.status_code == 403
-    assert "bob (developer) cannot delete" == _detail(other), (
+    assert _detail(other).startswith("bob (developer) cannot delete"), (
         f"the detail must follow the caller's own identity and role, got "
         f"{_detail(other)!r}"
     )

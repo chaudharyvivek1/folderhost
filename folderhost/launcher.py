@@ -108,6 +108,8 @@ FOLDERHOST_TOKEN_TTL=0
 # MCP over Streamable HTTP, and OAuth client-credentials for clients that
 # would rather fetch a token than be handed one.
 FOLDERHOST_MCP=1
+# Several roots, one server: a workspaces.json, or unset for the single root.
+# FOLDERHOST_WORKSPACES=path/to/workspaces.json
 # FOLDERHOST_OAUTH_CLIENTS=cursor-agent:s3cret-value:developer
 FOLDERHOST_OAUTH_TTL=3600
 # The main FOLDERHOST_TOKEN still works, as "owner".

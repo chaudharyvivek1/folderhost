@@ -1,0 +1,8 @@
+{
+  "default": "app",
+  "workspaces": [
+    {"id": "app", "root": "D:/projects/app", "role": "developer", "label": "My app"},
+    {"id": "docs", "root": "D:/projects/docs", "role": "developer"},
+    {"id": "nginx", "root": "C:/nginx/conf", "role": "viewer", "label": "nginx config (read-only)"}
+  ]
+}

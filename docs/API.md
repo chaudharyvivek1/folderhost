@@ -164,6 +164,20 @@ symlink can be locked without following it.
  "enabled":true,"ttl_s":300,"agent":"bob"}
 ```
 
+## `POST /workspaces`
+```json
+{}
+```
+```json
+{"workspaces":[{"id":"app","label":"My app","root":"D:/projects/app",
+                "role":"developer","capabilities":["exec","process","read","write"]},
+               {"id":"nginx","label":"nginx config","root":"C:/nginx/conf",
+                "role":"viewer","capabilities":["read"]}],
+ "default":"app","current":"app","skipped":[]}
+```
+Every route honours `X-Folderhost-Workspace: <id>`; no header means the default.
+An unknown id is `400` with the real ids in the detail.
+
 ## `POST /mcp`
 JSON-RPC 2.0 over Streamable HTTP. One message per POST.
 ```json

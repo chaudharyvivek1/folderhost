@@ -314,6 +314,7 @@ the agent inside the folder.
 | `POST` | `/running` | commands executing right now |
 | `POST` | `/mcp` | the same tools over MCP Streamable HTTP |
 | `POST` | `/oauth/token` | client-credentials token for MCP clients |
+| `POST` | `/workspaces` | what this instance serves, and what was skipped |
 | `POST` | `/read` | read a file (text or base64) |
 | `POST` | `/write` | create / overwrite / append |
 | `POST` | `/list` | walk a directory |
@@ -380,6 +381,40 @@ Two habits worth keeping:
 - Pair it with `/spawn`: start the dev server, screenshot it, and read the build
   output from `/logs`. That is a real check - the page rendered, the server
   compiled - without a browser window on the host.
+
+## Several folders
+
+One instance can host several roots. Each is a workspace with its own ceiling:
+
+```json
+{"default": "app",
+ "workspaces": [
+   {"id": "app", "root": "D:/vrushatech", "role": "developer"},
+   {"id": "nginx", "root": "C:/nginx/conf", "role": "viewer"}
+ ]}
+```
+
+```bash
+FOLDERHOST_WORKSPACES=workspaces.json
+```
+
+Every request picks one with a header, and no header means the default — so
+nothing that worked before needs changing:
+
+```
+X-Folderhost-Workspace: nginx
+```
+
+A workspace's role is a **maximum, never a grant**: an `owner` token pointed at
+a `viewer` workspace can read and nothing else. That is the point — the nginx
+config is read-only for everyone, whatever token arrives.
+
+Each root is its own jail, so `..` cannot climb from one into another. Trash,
+history and locks are per workspace; spawned processes are not yet.
+Full detail: [docs/WORKSPACES.md](docs/WORKSPACES.md).
+
+Every route is also served under `/api/v2`, same handlers and same checks, so a
+future breaking change has somewhere to live without moving today's paths.
 
 ## MCP over HTTP
 
@@ -683,6 +718,7 @@ Everything is an environment variable (or a CLI flag for `--root`, `--token`,
 | `FOLDERHOST_TOKENS` | unset | `name:token` pairs, one per agent |
 | `FOLDERHOST_TOKEN_TTL` | `0` | seconds a token lives; `0` means until restart |
 | `FOLDERHOST_LOCKS` | `1` | enable `/lock`, `/unlock`, `/locks` |
+| `FOLDERHOST_WORKSPACES` | unset | path to a `workspaces.json`; unset means the single root |
 | `FOLDERHOST_MCP` | `1` | serve MCP over HTTP at `POST /mcp` |
 | `FOLDERHOST_OAUTH_CLIENTS` | unset | `id:secret[:role]` for `/oauth/token` |
 | `FOLDERHOST_OAUTH_TTL` | `3600` | seconds an issued OAuth token lives |
