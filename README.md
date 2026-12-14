@@ -384,6 +384,27 @@ Two habits worth keeping:
   output from `/logs`. That is a real check - the page rendered, the server
   compiled - without a browser window on the host.
 
+## Several computers
+
+A hub makes several machines one address. Each computer runs its own folderhost
+behind its own tunnel; the hub holds the list and forwards by name.
+
+```bash
+FOLDERHOST_HUB_TOKEN=<a long random string>
+python -m folderhost.hub
+```
+
+```bash
+curl -sS $HUB/route -H "Authorization: Bearer $HUB_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"device":"vivek-pc","route":"/read","body":{"path":"README.md"}}'
+```
+
+The device's own answer comes back unchanged — its roles, approvals and audit
+log still apply, because the hub holds a token, not a privilege. The registry is
+a JSON file written `0600`; a device token never appears in a response.
+Full detail: [docs/HUB.md](docs/HUB.md).
+
 ## The dashboard
 
 `GET /studio` is the manual half of folderhost — the part you use without an AI.
