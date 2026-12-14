@@ -49,7 +49,8 @@ def outside(tmp_path: Path) -> Path:
 
 @pytest.fixture()
 def client(jail: Path) -> TestClient:
-    cfg = Config(root=jail, token=TOKEN, max_output=4096, default_timeout=10,
+    cfg = Config(root=jail, token=TOKEN, approvals=False,
+                 max_output=4096, default_timeout=10,
                  max_timeout=30, max_concurrency=2, sandbox_resolved="none")
     return TestClient(create_app(cfg))
 

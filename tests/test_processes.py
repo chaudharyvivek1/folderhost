@@ -51,7 +51,7 @@ def registry(root: Path):
 @pytest.fixture()
 def client(root: Path):
     return TestClient(create_app(Config(root=root, token=TOKEN, max_processes=3,
-                                        allow_spawn=True)))
+                                        allow_spawn=True, approvals=False)))
 
 
 def wait_until(predicate, timeout: float = 10.0) -> bool:

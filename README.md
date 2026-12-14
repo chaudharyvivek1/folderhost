@@ -458,15 +458,27 @@ a mistake survivable, not a disk failure.
 One token means every agent looks the same in the audit log, and `/write`
 overwrites whatever the other one just wrote. Two additions fix that.
 
-**Named tokens.** Each agent gets its own credential, and everything the server
-records names who did it:
+**Named tokens, with a role.** Each agent gets its own credential *and* its own
+ceiling:
 
 ```bash
-FOLDERHOST_TOKENS=alice:tok-alice-xxxxxxxx,bob:tok-bob-xxxxxxxx
+FOLDERHOST_TOKENS=alice:tok-alice-xxxxxxxx:developer,bob:tok-bob-xxxxxxxx:operator
 ```
 
-The main `FOLDERHOST_TOKEN` still works and is recorded as `owner`. The audit
-log gains an `agent` field; the approvals list and `/processes` show it too.
+| Role | May |
+|---|---|
+| `viewer` | read, list, search, stat, history, trash |
+| `developer` | + write, patch, move, mkdir, exec, spawn, locks |
+| `operator` | + delete, restore, purge |
+| `owner` | + approve requests, everything |
+
+A two-part entry (`name:token`) is a **developer** — it can build and run, but
+not delete. The main `FOLDERHOST_TOKEN` is the `owner`. A route the role cannot
+reach answers `403` with `"alice (viewer) cannot write"`, and the refusal is
+logged as `scope_denied`.
+
+The audit log carries both `agent` and `role`; the approvals list and
+`/processes` show the agent.
 
 **Advisory locks.** A short lease on a path, so two agents do not build the same
 tree at once:

@@ -19,7 +19,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
-from . import agents, approvals, executor, processes, safety
+from . import agents, approvals, auth, executor, processes, safety
 from .config import VERSION, Config
 from .security import (
     PathEscape,
@@ -239,7 +239,7 @@ def create_app(config: Config) -> FastAPI:
         ttl_s=config.spawn_ttl,
         log_bytes=config.spawn_log_bytes,
     )
-    book = agents.TokenBook(config.token, config.named_tokens)
+    book = auth.TokenBook(config.token, config.named_tokens)
     trash = safety.Trash(config.root, enabled=config.trash)
     history = safety.History(config.root, enabled=config.history,
                              keep=config.history_keep)
@@ -353,8 +353,8 @@ def create_app(config: Config) -> FastAPI:
             request.headers.get("authorization"),
             request.headers.get("x-folderhost-token"),
         )
-        agent = book.resolve(presented)
-        if agent is None:
+        identity = book.resolve(presented)
+        if identity is None:
             throttle.fail(ip)
             audit.log(ip=ip, action="auth_failed", path=request.url.path)
             raise HTTPException(
@@ -364,15 +364,25 @@ def create_app(config: Config) -> FastAPI:
                 headers={"WWW-Authenticate": "Bearer"},
             )
         throttle.reset(ip)
-        agents.CURRENT_AGENT.set(agent)
-        request.state.agent = agent
+        capability = auth.ROUTE_CAPABILITY.get(request.url.path)
+        if capability and not identity.can(capability):
+            audit.log(ip=ip, action="scope_denied", path=request.url.path,
+                      agent=identity.name, role=identity.role,
+                      capability=capability)
+            raise HTTPException(403, f"{identity.name} ({identity.role}) "
+                                     f"cannot {capability}")
+        throttle.reset(ip)
+        agents.CURRENT_AGENT.set(identity.name)
+        request.state.agent = identity.name
+        request.state.identity = identity
         return ip
 
     async def require_approval(route: str, summary: str, ip: str,
                                cmd: str = "") -> None:
         """Block until the risky route is allowed, or raise 403."""
         try:
-            decision = await queue.gate(route, summary, ip, cmd)
+            decision = await queue.gate(route, summary, ip, cmd,
+                                        agents.CURRENT_AGENT.get() or "owner")
         except approvals.Denied as exc:
             audit.log(ip=ip, action="approval_denied", route=route,
                       summary=summary[:200])
@@ -913,13 +923,29 @@ def create_app(config: Config) -> FastAPI:
 
     @app.post("/approvals")
     async def list_approvals(ip: str = Depends(require_token)) -> dict[str, Any]:
-        return {"pending": queue.pending(), "rules": queue.rules()}
+        return {
+            "pending": queue.pending(),
+            "rules": queue.rules(),
+            # Who exists, and what each role may do.  Names and capabilities
+            # only - a token never leaves the server.
+            "roles": {role: sorted(caps)
+                      for role, caps in sorted(auth.ROLE_CAPABILITIES.items())},
+            "identities": book.identities(),
+        }
 
     @app.post("/decide")
-    async def decide(body: DecideRequest, ip: str = Depends(require_token)) -> dict[str, Any]:
+    async def decide(body: DecideRequest, request: Request,
+                     ip: str = Depends(require_token)) -> dict[str, Any]:
         if not queue.may_decide(ip):
             raise HTTPException(403, "this address may not approve requests "
                                      "(FOLDERHOST_APPROVAL_IPS)")
+        identity = getattr(request.state, "identity", None)
+        who = identity.name if identity else "owner"
+        if queue.requester(body.id) == who:
+            # The whole point of the gate is that somebody else looks at it.
+            audit.log(ip=ip, action="self_approval_refused", id=body.id,
+                      agent=who)
+            raise HTTPException(403, f"{who} cannot approve its own request")
         applied = queue.decide(body.id, body.allow, ip)
         audit.log(ip=ip, action="approval_decide", id=body.id,
                   allow=body.allow, applied=applied)
@@ -1110,6 +1136,10 @@ def create_app(config: Config) -> FastAPI:
         why a dev server cannot survive it.  Here stdout/stderr go to a log
         file, so no pipe outlives the request.
         """
+        if not config.allow_spawn:
+            # Fail before asking for a click: there is nothing to approve.
+            raise HTTPException(403, "spawning is disabled on this server "
+                                     "(FOLDERHOST_ALLOW_SPAWN=0)")
         cwd = jail(body.cwd)
         if not cwd.is_dir():
             raise HTTPException(400, f"cwd is not a directory: {body.cwd}")

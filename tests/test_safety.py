@@ -34,6 +34,7 @@ def root(tmp_path: Path) -> Path:
 
 
 def make(root: Path, **kwargs) -> TestClient:
+    kwargs.setdefault("approvals", False)   # the gate has its own tests
     return TestClient(create_app(Config(root=root, token=TOKEN, **kwargs)))
 
 

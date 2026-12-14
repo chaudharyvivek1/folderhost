@@ -43,6 +43,7 @@ class Approval:
     cmd: str
     created_at: float
     timeout_s: int
+    agent: str = "owner"
     event: asyncio.Event = field(default_factory=asyncio.Event)
     allow: bool | None = None
     applied: bool = False
@@ -59,6 +60,7 @@ class Approval:
             "route": self.route,
             "summary": self.summary,
             "ip": self.ip,
+            "agent": self.agent,
             "created_at": self.created_at,
             "age_s": round(time.time() - self.created_at, 1),
             "expires_in_s": self.expires_in,
@@ -112,7 +114,8 @@ class ApprovalQueue:
         }
 
     # ------------------------------------------------------------------ gate
-    async def gate(self, route: str, summary: str, ip: str, cmd: str = "") -> dict | None:
+    async def gate(self, route: str, summary: str, ip: str, cmd: str = "",
+                   agent: str = "owner") -> dict | None:
         """Return None to let the request through, or the decision that allowed it.
 
         Raises :class:`Denied` when the request must not run.
@@ -132,6 +135,7 @@ class ApprovalQueue:
             cmd=cmd,
             created_at=time.time(),
             timeout_s=self.timeout_s,
+            agent=agent,
         )
         self._pending[approval.id] = approval
         try:
@@ -167,6 +171,10 @@ class ApprovalQueue:
         approval.decided_by = ip
         approval.event.set()
         return True
+
+    def requester(self, approval_id: str) -> str | None:
+        approval = self._pending.get(approval_id)
+        return approval.agent if approval else None
 
     def pending(self) -> list[dict]:
         now = time.time()

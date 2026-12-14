@@ -9,7 +9,7 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-VERSION = "1.7.0"
+VERSION = "1.8.0"
 
 
 class ConfigError(RuntimeError):
@@ -72,7 +72,7 @@ class Config:
     max_processes: int = 5             # simultaneously running spawned processes
     spawn_ttl: int = 3_600             # seconds before a spawn is reaped
     spawn_log_bytes: int = 1_048_576   # cap on a spawn log, and on one /logs read
-    approvals: bool = False            # gate the risky routes behind a click
+    approvals: bool = True             # gate the risky routes behind a click
     approve_routes: tuple[str, ...] = ("spawn", "delete")
     approval_timeout: int = 120        # seconds a request waits for a click
     approval_default: str = "deny"     # what happens when nobody clicks
@@ -176,7 +176,7 @@ def load_config(root: str | Path | None = None, token: str | None = None,
         max_processes=_int("FOLDERHOST_MAX_PROCESSES", 5),
         spawn_ttl=_int("FOLDERHOST_SPAWN_TTL", 3_600),
         spawn_log_bytes=_int("FOLDERHOST_SPAWN_LOG_BYTES", 1_048_576),
-        approvals=_bool("FOLDERHOST_APPROVALS", False),
+        approvals=_bool("FOLDERHOST_APPROVALS", True),
         approve_routes=_csv("FOLDERHOST_APPROVE_ROUTES") or ("spawn", "delete"),
         approval_timeout=_int("FOLDERHOST_APPROVAL_TIMEOUT", 120),
         approval_default=(os.environ.get("FOLDERHOST_APPROVAL_DEFAULT") or "deny").strip().lower(),
