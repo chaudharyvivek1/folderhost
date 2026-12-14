@@ -324,7 +324,9 @@ def test_output_cap(client):
                 headers=auth())
     body = client.post("/exec", json={"cmd": f'"{sys.executable}" big.py'},
                        headers=auth()).json()
-    assert body["truncated"] is True
+    assert body["truncated"] is True, (
+        f"exit={body.get('exit_code')} stdout={len(body.get('stdout') or '')}B "
+        f"stderr={(body.get('stderr') or '')[:300]!r}")
     assert "START" in body["stdout"] and "END" in body["stdout"]
     assert len(body["stdout"]) <= 4096 + 200
 

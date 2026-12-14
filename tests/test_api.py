@@ -102,7 +102,9 @@ def test_exec_output_is_capped_but_keeps_both_ends(client):
     r = client.post("/exec", json={"cmd": f'"{sys.executable}" big.py'},
                     headers=auth())
     body = r.json()
-    assert body["truncated"] is True
+    assert body["truncated"] is True, (
+        f"exit={body.get('exit_code')} stdout={len(body.get('stdout') or '')}B "
+        f"stderr={(body.get('stderr') or '')[:300]!r}")
     assert body["stdout"].startswith("HEAD")
     assert "TAIL" in body["stdout"]
     assert "bytes dropped" in body["stdout"]
