@@ -90,6 +90,10 @@ def test_exec_timeout_kills_process(client):
     assert body["duration_ms"] < 6000
 
 
+@pytest.mark.skipif(
+    sys.platform == 'win32',
+    reason="cmd.exe mangles a long -c expression; the cap itself is "
+           "tested platform-independently in test_executor_cap")
 def test_exec_output_is_capped_but_keeps_both_ends(client):
     # A failing build explains itself at the end, so the cap keeps the head
     # and the tail and drops the middle, with a marker saying how much went.

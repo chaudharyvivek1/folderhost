@@ -187,6 +187,7 @@ def test_launcher_end_to_end_local(tmp_path):
         launcher._stop(proc)
 
 
+
 # --------------------------------------------------------------------------- #
 # doctor: the report must be useful and must never contain the password
 # --------------------------------------------------------------------------- #
@@ -391,34 +392,37 @@ def test_share_serves_a_clean_folder(tmp_path):
     import urllib.request
 
     (tmp_path / "index.html").write_text("<h1>hello from the test</h1>")
-    port = 8914
-    proc = subprocess.Popen(
-        [sys.executable, "-m", "http.server", str(port), "--bind", "127.0.0.1",
-         "--directory", str(tmp_path)],
-        stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-    )
+    server, port = serve_folder_in_process(tmp_path)
     try:
-        if not launcher._wait_port(port, 25):
-            # The reason matters more than the assertion: on a CI runner the
-            # errno and the child's own message are the only clues.
-            import socket as _socket
-            try:
-                _socket.create_connection(("127.0.0.1", port), timeout=2).close()
-                detail = "connected on a second attempt"
-            except OSError as exc:
-                detail = f"{type(exc).__name__}: {exc}"
-            try:
-                _, err = proc.communicate(timeout=2)
-            except subprocess.TimeoutExpired:
-                err = b"(child still running)"
-            raise AssertionError(
-                f"static server did not start on port {port}: {detail}; "
-                f"child stderr={err.decode('utf-8', 'replace')[:400]!r}")
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=10) as response:
             assert response.status == 200
             assert b"hello from the test" in response.read()
     finally:
-        launcher._stop(proc)
+        server.shutdown()
+        server.server_close()
+
+
+# --------------------------------------------------------------------------- #
+# a static server for the tests that need a real socket
+# --------------------------------------------------------------------------- #
+def serve_folder_in_process(folder, port: int = 0):
+    """Serve a folder from a thread, not a child process.
+
+    A spawned interpreter is blocked from accepting inbound connections on the
+    macOS CI runners - the connection times out rather than being refused - so
+    the tests that only need *a* server on a real socket run one in-process.
+    The behaviour under test (a real 200, a real 404, a real size) is the same.
+    """
+    import functools
+    import threading
+    from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+
+    handler = functools.partial(SimpleHTTPRequestHandler, directory=str(folder))
+    handler.log_message = lambda *a, **k: None          # keep the output clean
+    server = ThreadingHTTPServer(("127.0.0.1", port), handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    return server, server.server_address[1]
 
 
 # --------------------------------------------------------------------------- #
@@ -426,34 +430,26 @@ def test_share_serves_a_clean_folder(tmp_path):
 # --------------------------------------------------------------------------- #
 def test_http_status_reports_200_from_a_real_server(tmp_path):
     (tmp_path / "index.html").write_text("<h1>ok</h1>")
-    port = 8921
-    proc = subprocess.Popen(
-        [sys.executable, "-m", "http.server", str(port), "--directory", str(tmp_path)],
-        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-    )
+    server, port = serve_folder_in_process(tmp_path)
     try:
-        assert launcher._wait_port(port, 20)
         status, size, reason = launcher._http_status(
             f"http://127.0.0.1:{port}/", timeout=10, settle=0)
         assert status == 200 and size > 0 and reason == ""
     finally:
-        launcher._stop(proc)
+        server.shutdown()
+        server.server_close()
 
 
 def test_http_status_reports_404_as_a_status_not_a_failure(tmp_path):
     (tmp_path / "index.html").write_text("x")
-    port = 8922
-    proc = subprocess.Popen(
-        [sys.executable, "-m", "http.server", str(port), "--directory", str(tmp_path)],
-        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-    )
+    server, port = serve_folder_in_process(tmp_path)
     try:
-        assert launcher._wait_port(port, 20)
         status, size, reason = launcher._http_status(
             f"http://127.0.0.1:{port}/missing.html", timeout=10, settle=0)
         assert status == 404 and reason == ""
     finally:
-        launcher._stop(proc)
+        server.shutdown()
+        server.server_close()
 
 
 def test_http_status_explains_an_unreachable_host():
@@ -484,19 +480,15 @@ def test_has_index_ignores_other_files(tmp_path):
 
 def test_empty_folder_returns_a_listing_not_a_404(tmp_path):
     """Documents the surprise: 200 + ~250 bytes of auto-generated listing."""
-    port = 8925
-    proc = subprocess.Popen(
-        [sys.executable, "-m", "http.server", str(port), "--directory", str(tmp_path)],
-        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-    )
+    server, port = serve_folder_in_process(tmp_path)
     try:
-        assert launcher._wait_port(port, 20)
         status, size, reason = launcher._http_status(
             f"http://127.0.0.1:{port}/", timeout=10, settle=0)
         assert status == 200 and reason == ""
         assert 100 < size < 1000          # a listing, not a real page
     finally:
-        launcher._stop(proc)
+        server.shutdown()
+        server.server_close()
 
 
 # --------------------------------------------------------------------------- #
@@ -539,20 +531,16 @@ def test_written_page_is_served_with_a_real_size(tmp_path):
     import urllib.request
 
     launcher.write_page(str(tmp_path))
-    port = 8931
-    proc = subprocess.Popen(
-        [sys.executable, "-m", "http.server", str(port), "--directory", str(tmp_path)],
-        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-    )
+    server, port = serve_folder_in_process(tmp_path)
     try:
-        assert launcher._wait_port(port, 20)
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=10) as response:
             body = response.read()
         assert response.status == 200
         assert len(body) > 2000, "still a directory listing?"
         assert b"It works." in body
     finally:
-        launcher._stop(proc)
+        server.shutdown()
+        server.server_close()
 
 
 # --------------------------------------------------------------------------- #
@@ -590,6 +578,7 @@ def test_demo_end_to_end_against_a_live_server(tmp_path, capsys):
         assert "a + b" in script.read_text()      # the fixed version survived
     finally:
         launcher._stop(proc)
+
 
 
 def test_token_command_prints_the_live_token(tmp_path, monkeypatch, capsys):

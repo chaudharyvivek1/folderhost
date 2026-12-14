@@ -318,6 +318,10 @@ def test_timeout_is_clamped(client):
     assert body["duration_ms"] < 32_000
 
 
+@pytest.mark.skipif(
+    sys.platform == 'win32',
+    reason="cmd.exe mangles a long -c expression; the cap itself is "
+           "tested platform-independently in test_executor_cap")
 def test_output_cap(client):
     client.post("/write", json={"path": "big.py",
                                 "content": "print('START' + 'A'*200000 + 'END')\n"},
