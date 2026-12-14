@@ -24,8 +24,8 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
 from . import (agents, approvals, auth, executor, mcp_http, oauth,
-               jobs as jobs_module, processes, redact as redactor, safety,
-               tools, workspaces)
+               jobs as jobs_module, processes, redact as redactor,
+               reliability, safety, tools, workspaces)
 from .config import VERSION, Config, ConfigError
 from .security import (
     PathEscape,
@@ -78,6 +78,10 @@ class DecideRequest(BaseModel):
 
 
 class RevokeRequest(BaseModel):
+    name: str
+
+
+class BackupRef(BaseModel):
     name: str
 
 
@@ -333,6 +337,16 @@ def create_app(config: Config) -> FastAPI:
                              path=state_dir / "locks.json")
     queue_jobs = jobs_module.JobStore(state_dir / "jobs.json",
                                       default_lease=config.job_lease)
+    journal = reliability.ProcessJournal(state_dir / "processes.json")
+    guard = reliability.DiskGuard(config.root, config.min_free_mb)
+    _backup_cache: dict[Path, reliability.Backup] = {}
+
+    def backup_for() -> reliability.Backup:
+        root = ws_root()
+        if root not in _backup_cache:
+            _backup_cache[root] = reliability.Backup(
+                root, root / ".folderhost" / "backups", keep=config.backup_keep)
+        return _backup_cache[root]
     queue = approvals.ApprovalQueue(
         enabled=config.approvals,
         routes=config.approve_routes,
@@ -732,6 +746,10 @@ def create_app(config: Config) -> FastAPI:
         )
         who = getattr(request.state, "agent", "owner")
         try:
+            guard.check()
+        except reliability.ReliabilityError as exc:
+            raise HTTPException(507, str(exc)) from exc
+        try:
             locks.check(relpath(ws_root(), path), who)
         except agents.Locked as exc:
             raise HTTPException(423, str(exc)) from exc
@@ -1115,6 +1133,41 @@ def create_app(config: Config) -> FastAPI:
             "identities": book.identities(),
         }
 
+    # ----------------------------------------------------------- reliability
+    @app.post("/orphans")
+    async def list_orphans(ip: str = Depends(require_token)) -> dict[str, Any]:
+        """What was running when the server last stopped, and what still is."""
+        return {"orphans": journal.reconcile(),
+                "note": "nothing is killed automatically: a reused pid would make "
+                        "that a way to kill an unrelated process"}
+
+    @app.post("/backups")
+    async def list_backups(ip: str = Depends(require_token)) -> dict[str, Any]:
+        return backup_for().as_dict()
+
+    @app.post("/backup")
+    async def make_backup(ip: str = Depends(require_token)) -> dict[str, Any]:
+        """A tar.gz of this workspace, excluding state and dependencies."""
+        try:
+            result = await asyncio.to_thread(backup_for().create)
+        except OSError as exc:
+            raise HTTPException(400, f"cannot write the backup: {exc}") from exc
+        audit.log(ip=ip, action="backup", name=result["name"],
+                  bytes=result["bytes"], agent=_who())
+        return result
+
+    @app.post("/backup/delete")
+    async def delete_backup(body: BackupRef,
+                            ip: str = Depends(require_token)) -> dict[str, Any]:
+        try:
+            return {"name": body.name, "deleted": backup_for().delete(body.name)}
+        except reliability.ReliabilityError as exc:
+            raise HTTPException(404, str(exc)) from exc
+
+    @app.post("/quota")
+    async def quota(ip: str = Depends(require_token)) -> dict[str, Any]:
+        return guard.as_dict()
+
     # ------------------------------------------------------------------- jobs
     def _who() -> str:
         return agents.CURRENT_AGENT.get() or "owner"
@@ -1383,6 +1436,10 @@ def create_app(config: Config) -> FastAPI:
             raise HTTPException(404, f"not a file: {body.path}")
         who = getattr(request.state, "agent", "owner")
         try:
+            guard.check()
+        except reliability.ReliabilityError as exc:
+            raise HTTPException(507, str(exc)) from exc
+        try:
             locks.check(relpath(ws_root(), path), who)
         except agents.Locked as exc:
             raise HTTPException(423, str(exc)) from exc
@@ -1554,6 +1611,10 @@ def create_app(config: Config) -> FastAPI:
         why a dev server cannot survive it.  Here stdout/stderr go to a log
         file, so no pipe outlives the request.
         """
+        try:
+            guard.check()
+        except reliability.ReliabilityError as exc:
+            raise HTTPException(507, str(exc)) from exc
         if not config.allow_spawn:
             # Fail before asking for a click: there is nothing to approve.
             raise HTTPException(403, "spawning is disabled on this server "
@@ -1574,6 +1635,11 @@ def create_app(config: Config) -> FastAPI:
             raise HTTPException(429, str(exc)) from exc
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
+        journal.remember(reliability.SpawnRecord(
+            id=item.id, pid=item.pid, name=item.name, cmd=item.cmd,
+            cwd=str(item.cwd), started_at=item.started_at,
+            workspace=(CURRENT_WORKSPACE.get().id if CURRENT_WORKSPACE.get() else ""),
+        ))
         audit.log(ip=ip, action="spawn", id=item.id, pid=item.pid,
                   cmd=body.cmd[:300], cwd=relpath(ws_root(), cwd))
         return item.as_dict()

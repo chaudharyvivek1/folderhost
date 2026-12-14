@@ -322,6 +322,9 @@ the agent inside the folder.
 | `POST` | `/jobs` | add work to a queue that survives a restart |
 | `POST` | `/jobs/claim` | take one, under a lease |
 | `POST` | `/jobs/complete` · `/jobs/fail` | finish it |
+| `POST` | `/orphans` | what was running before a crash, and what still is |
+| `POST` | `/backup` · `/backups` | a tar.gz of the workspace |
+| `POST` | `/quota` | free disk against the floor |
 | `POST` | `/read` | read a file (text or base64) |
 | `POST` | `/write` | create / overwrite / append |
 | `POST` | `/list` | walk a directory |
@@ -388,6 +391,17 @@ Two habits worth keeping:
 - Pair it with `/spawn`: start the dev server, screenshot it, and read the build
   output from `/logs`. That is a real check - the page rendered, the server
   compiled - without a browser window on the host.
+
+## Reliability
+
+Spawns are journalled, so a crash leaves a trail instead of a mystery — `/orphans`
+says what was running and whether the pid is still alive, and kills nothing,
+because a reused pid is not an identity.
+
+`FOLDERHOST_MIN_FREE_MB=500` refuses writes and spawns with `507` before the disk
+fills. `POST /backup` takes a tar.gz of the workspace, skipping `.git`,
+`node_modules` and `.folderhost`. Resumable uploads are `/write` with `append`
+plus `/stat` to see how far you got. [docs/RELIABILITY.md](docs/RELIABILITY.md).
 
 ## Several agents at once
 
