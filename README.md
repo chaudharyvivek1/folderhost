@@ -317,6 +317,8 @@ the agent inside the folder.
 | `POST` | `/workspaces` | what this instance serves, and what was skipped |
 | `POST` | `/audit` | the tail of the audit log (owner only) |
 | `GET` | `/studio` | the dashboard, as one self-contained page |
+| `POST` | `/tools` | the closed catalogue of git, port, docker and service tools |
+| `POST` | `/tool` | run one |
 | `POST` | `/read` | read a file (text or base64) |
 | `POST` | `/write` | create / overwrite / append |
 | `POST` | `/list` | walk a directory |
@@ -383,6 +385,18 @@ Two habits worth keeping:
 - Pair it with `/spawn`: start the dev server, screenshot it, and read the build
   output from `/logs`. That is a real check - the page rendered, the server
   compiled - without a browser window on the host.
+
+## Developer tools
+
+Ten commands with a fixed argv each — git status, diff, log, branches, show and
+pull; listening ports; `docker ps`; `pm2 jlist`; `systemctl list-units`. No
+shell, so a path called `a;b.txt` is a path; refs are checked before git sees
+them; every tool has a timeout and reports the argv that ran.
+
+`git.pull` is the only one that mutates, and it needs `exec` **and** an approval
+click. Restarting containers or services is deliberately absent — that belongs
+behind an unprivileged account with `sudo` rules, not behind a route.
+[docs/TOOLS.md](docs/TOOLS.md) explains the line.
 
 ## Several computers
 

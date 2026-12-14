@@ -30,7 +30,7 @@ from dataclasses import dataclass
 ROUTE_CAPABILITY = {
     "/read": "read", "/list": "read", "/search": "read", "/stat": "read",
     "/info": "read", "/locks": "read", "/trash": "read", "/history": "read",
-    "/approvals": "read", "/workspaces": "read", "/audit": "approve",
+    "/approvals": "read", "/workspaces": "read", "/audit": "approve", "/tools": "read", "/tool": "read",
     "/write": "write", "/patch": "write", "/mkdir": "write", "/move": "write",
     "/lock": "write", "/unlock": "write", "/revert": "write",
     "/exec": "exec",
