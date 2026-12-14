@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import contextvars
 import fnmatch
 import json
 import os
@@ -18,12 +19,13 @@ from typing import Any, Literal
 from urllib.parse import parse_qs
 
 from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.routing import APIRoute
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
 from . import (agents, approvals, auth, executor, mcp_http, oauth,
-               processes, redact as redactor, safety)
-from .config import VERSION, Config
+               processes, redact as redactor, safety, workspaces)
+from .config import VERSION, Config, ConfigError
 from .security import (
     PathEscape,
     extract_token,
@@ -251,6 +253,28 @@ def create_app(config: Config) -> FastAPI:
         ttl_s=config.spawn_ttl,
         log_bytes=config.spawn_log_bytes,
     )
+    # ---- workspaces -----------------------------------------------------
+    try:
+        if config.workspaces_file:
+            spaces = workspaces.WorkspaceBook.from_file(config.workspaces_file)
+        else:
+            spaces = workspaces.WorkspaceBook.single(config.root)
+    except workspaces.WorkspaceError as exc:
+        # A broken workspace file must stop the server with a sentence somebody
+        # can act on, not a traceback from the middle of a request.
+        raise ConfigError(str(exc)) from exc
+    CURRENT_WORKSPACE: contextvars.ContextVar = contextvars.ContextVar(
+        "folderhost_workspace", default=None)
+
+    def ws_root() -> Path:
+        """The root of the workspace this request named, or the default."""
+        ws = CURRENT_WORKSPACE.get()
+        return ws.root if ws is not None else config.root
+
+    def ws_id() -> str:
+        ws = CURRENT_WORKSPACE.get()
+        return ws.id if ws is not None else spaces.default_id
+
     book = auth.TokenBook(config.token, config.named_tokens,
                           ttl_s=config.token_ttl or None)
     issuer = oauth.OAuthIssuer(config.oauth_clients, ttl_s=config.oauth_ttl,
@@ -270,6 +294,22 @@ def create_app(config: Config) -> FastAPI:
         deny_cmds=config.deny_cmds,
         allowed_ips=config.approval_ips,
     )
+    _trash_cache: dict[Path, safety.Trash] = {}
+    _history_cache: dict[Path, safety.History] = {}
+
+    def trash_for() -> safety.Trash:
+        root = ws_root()
+        if root not in _trash_cache:
+            _trash_cache[root] = safety.Trash(root, enabled=config.trash)
+        return _trash_cache[root]
+
+    def history_for() -> safety.History:
+        root = ws_root()
+        if root not in _history_cache:
+            _history_cache[root] = safety.History(
+                root, enabled=config.history, keep=config.history_keep)
+        return _history_cache[root]
+
     started_at = time.time()
 
     # Exact concurrency accounting (a Semaphore cannot be inspected reliably).
@@ -385,14 +425,32 @@ def create_app(config: Config) -> FastAPI:
                 "or 'X-Folderhost-Token: <token>'.",
                 headers={"WWW-Authenticate": "Bearer"},
             )
+        # Which workspace this request is about.  Absent means the default,
+        # which is what every existing client sends.
+        try:
+            workspace = spaces.get(request.headers.get("x-folderhost-workspace"))
+        except workspaces.WorkspaceError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        CURRENT_WORKSPACE.set(workspace)
+        request.state.workspace = workspace
+
         throttle.reset(ip)
-        capability = auth.ROUTE_CAPABILITY.get(request.url.path)
-        if capability and not identity.can(capability):
+        # /api/v2 is the same surface under a version prefix; the capability
+        # table is keyed on the route, not the prefix.
+        path = request.url.path
+        if path.startswith("/api/v2/"):
+            path = path[len("/api/v2"):]
+        capability = auth.ROUTE_CAPABILITY.get(path)
+        allowed = spaces.effective_capabilities(identity.role, workspace)
+        if capability and capability not in allowed:
             audit.log(ip=ip, action="scope_denied", path=request.url.path,
                       agent=identity.name, role=identity.role,
-                      capability=capability)
-            raise HTTPException(403, f"{identity.name} ({identity.role}) "
-                                     f"cannot {capability}")
+                      workspace=workspace.id, capability=capability)
+            raise HTTPException(
+                403,
+                f"{identity.name} ({identity.role}) cannot {capability} in "
+                f"workspace {workspace.id} (ceiling: {workspace.role})",
+            )
         throttle.reset(ip)
         agents.CURRENT_AGENT.set(identity.name)
         request.state.agent = identity.name
@@ -422,19 +480,19 @@ def create_app(config: Config) -> FastAPI:
         target instead of the link.
         """
         raw = Path(rel)
-        target = raw if raw.is_absolute() else (config.root / raw)
+        target = raw if raw.is_absolute() else (ws_root() / raw)
         try:
-            name = target.relative_to(config.root).as_posix()
+            name = target.relative_to(ws_root()).as_posix()
         except ValueError:
             raise HTTPException(403, f"path is outside the jail: {rel}") from None
         return name or "."
 
     def jail(rel: str | None) -> Path:
         try:
-            path = resolve_in_root(config.root, rel)
+            path = resolve_in_root(ws_root(), rel)
         except PathEscape as exc:
             raise HTTPException(403, str(exc)) from exc
-        if is_protected(config.root, path):
+        if is_protected(ws_root(), path):
             raise HTTPException(
                 403, "the .folderhost state folder is not served by the API"
             )
@@ -462,11 +520,11 @@ def create_app(config: Config) -> FastAPI:
 
     @app.api_route("/info", methods=["GET", "POST"])
     async def info(ip: str = Depends(require_token)) -> dict[str, Any]:
-        disk = shutil.disk_usage(config.root)
+        disk = shutil.disk_usage(ws_root())
         return {
             "version": VERSION,
-            "root": str(config.root),
-            "root_name": config.root.name,
+            "root": str(ws_root()),
+            "root_name": ws_root().name,
             "host": platform.node(),
             "platform": f"{platform.system()} {platform.release()}",
             "python": sys.version.split()[0],
@@ -509,7 +567,7 @@ def create_app(config: Config) -> FastAPI:
         job_id = secrets.token_hex(4)
         stop = threading.Event()
         inflight[job_id] = {
-            "id": job_id, "cmd": body.cmd[:200], "cwd": relpath(config.root, cwd),
+            "id": job_id, "cmd": body.cmd[:200], "cwd": relpath(ws_root(), cwd),
             "agent": agents.CURRENT_AGENT.get() or "owner",
             "started_at": time.time(), "timeout_s": timeout, "ip": ip,
         }
@@ -532,7 +590,7 @@ def create_app(config: Config) -> FastAPI:
                     executor.run,
                     cmd=body.cmd,
                     cwd=cwd,
-                    root=config.root,
+                    root=ws_root(),
                     timeout=timeout,
                     max_output=config.max_output,
                     shell=config.shell,
@@ -552,7 +610,7 @@ def create_app(config: Config) -> FastAPI:
                 _bump(-1)
 
         audit.log(
-            ip=ip, action="exec", cwd=relpath(config.root, cwd),
+            ip=ip, action="exec", cwd=relpath(ws_root(), cwd),
             cmd=body.cmd[:500], exit_code=result.exit_code,
             duration_ms=result.duration_ms, timed_out=result.timed_out,
         )
@@ -564,7 +622,7 @@ def create_app(config: Config) -> FastAPI:
             "timed_out": result.timed_out,
             "truncated": result.truncated,
             "cancelled": result.cancelled,
-            "cwd": relpath(config.root, cwd),
+            "cwd": relpath(ws_root(), cwd),
             "sandbox": result.sandbox,
         })
 
@@ -589,7 +647,7 @@ def create_app(config: Config) -> FastAPI:
         except OSError as exc:
             raise HTTPException(400, f"cannot read {body.path}: {exc}") from exc
         payload: dict[str, Any] = {
-            "path": relpath(config.root, path),
+            "path": relpath(ws_root(), path),
             "size": size,
             "mtime": int(info.st_mtime),
             "mtime_ns": int(info.st_mtime_ns),
@@ -613,7 +671,7 @@ def create_app(config: Config) -> FastAPI:
         )
         who = getattr(request.state, "agent", "owner")
         try:
-            locks.check(relpath(config.root, path), who)
+            locks.check(relpath(ws_root(), path), who)
         except agents.Locked as exc:
             raise HTTPException(423, str(exc)) from exc
         if body.if_mtime is not None or body.if_mtime_ns is not None:
@@ -637,7 +695,7 @@ def create_app(config: Config) -> FastAPI:
                     f"{body.path} changed since you read it: mtime is {current}, "
                     f"you sent {sent}. Read it again before writing.",
                 )
-        if path == config.root:
+        if path == ws_root():
             raise HTTPException(400, "path must name a file, not the root folder")
         if path.is_dir():
             raise HTTPException(400, f"is a directory: {body.path}")
@@ -653,7 +711,7 @@ def create_app(config: Config) -> FastAPI:
                 413, f"content is {len(data)} bytes, limit is {config.max_file_write}"
             )
         if not body.append:
-            history.snapshot(path, getattr(request.state, "agent", "owner"))
+            history_for().snapshot(path, getattr(request.state, "agent", "owner"))
         if body.create_dirs:
             path.parent.mkdir(parents=True, exist_ok=True)
         elif not path.parent.is_dir():
@@ -663,9 +721,9 @@ def create_app(config: Config) -> FastAPI:
                 fh.write(data)
         except OSError as exc:
             raise HTTPException(400, f"cannot write {body.path}: {exc}") from exc
-        audit.log(ip=ip, action="write", path=relpath(config.root, path),
+        audit.log(ip=ip, action="write", path=relpath(ws_root(), path),
                   bytes=len(data), append=body.append)
-        return {"path": relpath(config.root, path), "bytes_written": len(data),
+        return {"path": relpath(ws_root(), path), "bytes_written": len(data),
                 "append": body.append}
 
     @app.post("/list")
@@ -683,21 +741,21 @@ def create_app(config: Config) -> FastAPI:
                 dirs[:] = []
             # Never walk into the server's own state folder.
             dirs[:] = [d for d in dirs
-                       if not is_protected(config.root, current_path / d)]
+                       if not is_protected(ws_root(), current_path / d)]
             if not body.show_hidden:
                 dirs[:] = [d for d in dirs if not d.startswith(".")]
                 files = [f for f in files if not f.startswith(".")]
             for name in sorted(dirs):
-                entries.append(_entry(current_path / name, True, config.root))
+                entries.append(_entry(current_path / name, True, ws_root()))
             for name in sorted(files):
-                entries.append(_entry(current_path / name, False, config.root))
+                entries.append(_entry(current_path / name, False, ws_root()))
             if len(entries) >= min(MAX_LIST_ENTRIES, config.max_list_files):
                 capped = True
                 break
         truncated = capped
         entries = entries[:MAX_LIST_ENTRIES]
-        audit.log(ip=ip, action="list", path=relpath(config.root, base), entries=len(entries))
-        return {"path": relpath(config.root, base), "count": len(entries),
+        audit.log(ip=ip, action="list", path=relpath(ws_root(), base), entries=len(entries))
+        return {"path": relpath(ws_root(), base), "count": len(entries),
                 "truncated": truncated, "entries": entries}
 
     @app.post("/mkdir")
@@ -705,10 +763,10 @@ def create_app(config: Config) -> FastAPI:
         path = jail(body.path)
         await require_approval("mkdir", body.path, ip)
         if path.exists():
-            return {"path": relpath(config.root, path), "created": False}
+            return {"path": relpath(ws_root(), path), "created": False}
         path.mkdir(parents=body.parents, exist_ok=body.parents)
-        audit.log(ip=ip, action="mkdir", path=relpath(config.root, path))
-        return {"path": relpath(config.root, path), "created": True}
+        audit.log(ip=ip, action="mkdir", path=relpath(ws_root(), path))
+        return {"path": relpath(ws_root(), path), "created": True}
 
     @app.post("/move")
     async def move(body: MoveRequest, ip: str = Depends(require_token)) -> dict[str, Any]:
@@ -716,13 +774,13 @@ def create_app(config: Config) -> FastAPI:
         await require_approval("move", f"{body.src} -> {body.dst}", ip)
         try:
             for target in (src, dst):
-                locks.check(relpath(config.root, target),
+                locks.check(relpath(ws_root(), target),
                             agents.CURRENT_AGENT.get() or "owner")
         except agents.Locked as exc:
             raise HTTPException(423, str(exc)) from exc
         if not src.exists():
             raise HTTPException(404, f"source does not exist: {body.src}")
-        if src == config.root:
+        if src == ws_root():
             raise HTTPException(400, "cannot move the root folder")
         if dst == src:
             raise HTTPException(400, "src and dst are the same path")
@@ -736,9 +794,9 @@ def create_app(config: Config) -> FastAPI:
         elif dst.exists():
             dst.unlink()
         shutil.move(str(src), str(dst))
-        audit.log(ip=ip, action="move", src=relpath(config.root, src),
-                  dst=relpath(config.root, dst))
-        return {"src": relpath(config.root, src), "dst": relpath(config.root, dst)}
+        audit.log(ip=ip, action="move", src=relpath(ws_root(), src),
+                  dst=relpath(ws_root(), dst))
+        return {"src": relpath(ws_root(), src), "dst": relpath(ws_root(), dst)}
 
     @app.post("/delete")
     async def delete(body: DeleteRequest, ip: str = Depends(require_token)) -> dict[str, Any]:
@@ -762,15 +820,15 @@ def create_app(config: Config) -> FastAPI:
         # is outside the jail.  The link's own parent must be inside.
         try:
             raw = Path(body.path)
-            link = raw if raw.is_absolute() else (config.root / raw)
-            if link.is_symlink() and is_within(config.root, link.parent.resolve()):
-                if link.resolve() == config.root:
+            link = raw if raw.is_absolute() else (ws_root() / raw)
+            if link.is_symlink() and is_within(ws_root(), link.parent.resolve()):
+                if link.resolve() == ws_root():
                     raise HTTPException(400, "refusing to delete the root folder")
                 who = agents.CURRENT_AGENT.get() or "owner"
-                if trash.enabled:
+                if trash_for().enabled:
                     # A link is still something to undo; only the link moves,
                     # never the tree it points at.
-                    entry = trash.move(link, who)
+                    entry = trash_for().move(link, who)
                     audit.log(ip=ip, action="delete", path=entry["path"],
                               recursive=body.recursive, was_symlink=True,
                               trash_id=entry["id"])
@@ -778,24 +836,24 @@ def create_app(config: Config) -> FastAPI:
                             "trashed": True, "trash_id": entry["id"],
                             "was_symlink": True}
                 link.unlink()
-                audit.log(ip=ip, action="delete", path=relpath(config.root, link),
+                audit.log(ip=ip, action="delete", path=relpath(ws_root(), link),
                           recursive=body.recursive, was_symlink=True)
-                return {"path": relpath(config.root, link), "deleted": True,
+                return {"path": relpath(ws_root(), link), "deleted": True,
                         "was_symlink": True}
         except (OSError, RuntimeError, ValueError):
             pass
 
         path = jail(body.path)
-        if path == config.root:
+        if path == ws_root():
             raise HTTPException(400, "refusing to delete the root folder")
         if not path.exists():
             raise HTTPException(404, f"does not exist: {body.path}")
         who = agents.CURRENT_AGENT.get() or "owner"
-        if trash.enabled:
+        if trash_for().enabled:
             # A move, not an unlink: /restore puts it back, and the copy sits
             # in .folderhost where the file API cannot reach it.
             try:
-                entry = trash.move(path, who)
+                entry = trash_for().move(path, who)
             except OSError as exc:
                 raise HTTPException(400, f"cannot trash {body.path}: {exc}") from exc
             audit.log(ip=ip, action="delete", path=entry["path"],
@@ -817,9 +875,9 @@ def create_app(config: Config) -> FastAPI:
                 shutil.rmtree(path)
         else:
             path.unlink()
-        audit.log(ip=ip, action="delete", path=relpath(config.root, path),
+        audit.log(ip=ip, action="delete", path=relpath(ws_root(), path),
                   recursive=body.recursive)
-        return {"path": relpath(config.root, path), "deleted": True}
+        return {"path": relpath(ws_root(), path), "deleted": True}
 
     @app.post("/search")
     async def search(body: SearchRequest, ip: str = Depends(require_token)) -> dict[str, Any]:
@@ -847,7 +905,7 @@ def create_app(config: Config) -> FastAPI:
                 break
             current_path = Path(current)
             dirs[:] = [d for d in dirs
-                       if not is_protected(config.root, current_path / d)]
+                       if not is_protected(ws_root(), current_path / d)]
             for name in files:
                 if not fnmatch.fnmatch(name, body.glob):
                     continue
@@ -862,7 +920,7 @@ def create_app(config: Config) -> FastAPI:
                     continue
                 # Belt and braces: never read a byte from outside the jail,
                 # even if a symlink slipped in somehow.
-                if not is_within(config.root, resolved):
+                if not is_within(ws_root(), resolved):
                     skipped += 1
                     continue
                 try:
@@ -874,7 +932,7 @@ def create_app(config: Config) -> FastAPI:
                     continue
                 for lineno, line in enumerate(text.splitlines(), 1):
                     if needle.search(line):
-                        hits.append({"path": relpath(config.root, resolved),
+                        hits.append({"path": relpath(ws_root(), resolved),
                                      "line": lineno, "text": line[:400]})
                         if len(hits) >= body.max_results:
                             stopped_early = True
@@ -914,7 +972,7 @@ def create_app(config: Config) -> FastAPI:
             secret.write_text("CANARY-CONTENT", encoding="utf-8")
             read_cmd = f'type "{secret}"' if is_windows else f'cat "{secret}"'
             read_probe = executor.run(
-                cmd=read_cmd, cwd=config.root, root=config.root, timeout=15,
+                cmd=read_cmd, cwd=ws_root(), root=ws_root(), timeout=15,
                 max_output=4096, sandbox=config.sandbox_resolved,
                 network=config.sandbox_net,
             )
@@ -925,7 +983,7 @@ def create_app(config: Config) -> FastAPI:
             })
 
             write_probe = executor.run(
-                cmd=f'echo pwned > "{marker}"', cwd=config.root, root=config.root,
+                cmd=f'echo pwned > "{marker}"', cwd=ws_root(), root=ws_root(),
                 timeout=15, max_output=4096, sandbox=config.sandbox_resolved,
                 network=config.sandbox_net,
             )
@@ -978,6 +1036,12 @@ def create_app(config: Config) -> FastAPI:
                       for role, caps in sorted(auth.ROLE_CAPABILITIES.items())},
             "identities": book.identities(),
         }
+
+    @app.post("/workspaces")
+    async def list_workspaces(ip: str = Depends(require_token)) -> dict[str, Any]:
+        current = CURRENT_WORKSPACE.get() or spaces.default
+        return {"workspaces": spaces.list(), "default": spaces.default_id,
+                "current": current.id, "skipped": spaces.skipped}
 
     # -------------------------------------------------------------------- MCP
     @app.post("/mcp")
@@ -1112,7 +1176,7 @@ def create_app(config: Config) -> FastAPI:
             raise HTTPException(404, f"not a file: {body.path}")
         who = getattr(request.state, "agent", "owner")
         try:
-            locks.check(relpath(config.root, path), who)
+            locks.check(relpath(ws_root(), path), who)
         except agents.Locked as exc:
             raise HTTPException(423, str(exc)) from exc
 
@@ -1145,7 +1209,7 @@ def create_app(config: Config) -> FastAPI:
                     f"{body.path} changed since you read it: mtime_ns is "
                     f"{current_ns}, you sent {body.if_mtime_ns}",
                 )
-        history.snapshot(path, who)
+        history_for().snapshot(path, who)
         try:
             with open_write(path) as fh:
                 fh.write(updated.encode("utf-8"))
@@ -1153,10 +1217,10 @@ def create_app(config: Config) -> FastAPI:
             raise HTTPException(400, f"cannot write {body.path}: {exc}") from exc
 
         after = path.stat()
-        audit.log(ip=ip, action="patch", path=relpath(config.root, path),
+        audit.log(ip=ip, action="patch", path=relpath(ws_root(), path),
                   replacements=found if body.count == 0 else min(found, body.count))
         return {
-            "path": relpath(config.root, path),
+            "path": relpath(ws_root(), path),
             "replacements": found if body.count == 0 else min(found, body.count),
             "bytes_written": len(updated.encode("utf-8")),
             "mtime_ns": int(after.st_mtime_ns),
@@ -1167,7 +1231,7 @@ def create_app(config: Config) -> FastAPI:
                         ip: str = Depends(require_token)) -> dict[str, Any]:
         """Size and version of a path, without shipping its contents."""
         path = jail(body.path)
-        info = {"path": relpath(config.root, path), "exists": path.exists()}
+        info = {"path": relpath(ws_root(), path), "exists": path.exists()}
         if info["exists"]:
             try:
                 st = path.stat()
@@ -1189,15 +1253,15 @@ def create_app(config: Config) -> FastAPI:
     # ----------------------------------------------------------------- safety
     @app.post("/trash")
     async def list_trash(ip: str = Depends(require_token)) -> dict[str, Any]:
-        entries = trash.list()
-        return {"entries": entries, "enabled": trash.enabled,
+        entries = trash_for().list()
+        return {"entries": entries, "enabled": trash_for().enabled,
                 "bytes": sum(int(e.get("bytes") or 0) for e in entries)}
 
     @app.post("/restore")
     async def restore(body: RestoreRequest,
                       ip: str = Depends(require_token)) -> dict[str, Any]:
         try:
-            entry = trash.restore(body.id, body.overwrite)
+            entry = trash_for().restore(body.id, body.overwrite)
         except KeyError as exc:
             raise HTTPException(404, f"no such trash entry: {body.id}") from exc
         except FileExistsError as exc:
@@ -1212,13 +1276,13 @@ def create_app(config: Config) -> FastAPI:
                     ip: str = Depends(require_token)) -> dict[str, Any]:
         """The only irreversible route.  It says so in the name."""
         if body.all:
-            result = trash.purge_all()
+            result = trash_for().purge_all()
             audit.log(ip=ip, action="purge_all", **result)
             return result
         if not body.id:
             raise HTTPException(400, "pass an id, or all: true")
         try:
-            result = trash.purge(body.id)
+            result = trash_for().purge(body.id)
         except KeyError as exc:
             raise HTTPException(404, f"no such trash entry: {body.id}") from exc
         audit.log(ip=ip, action="purge", id=body.id)
@@ -1228,20 +1292,20 @@ def create_app(config: Config) -> FastAPI:
     async def list_history(body: HistoryRequest,
                            ip: str = Depends(require_token)) -> dict[str, Any]:
         path = jail(body.path)
-        return {"path": relpath(config.root, path),
-                "versions": history.list(path), "enabled": history.enabled,
-                "keep": history.keep}
+        return {"path": relpath(ws_root(), path),
+                "versions": history_for().list(path), "enabled": history_for().enabled,
+                "keep": history_for().keep}
 
     @app.post("/revert")
     async def revert(body: RevertRequest, ip: str = Depends(require_token)) -> dict[str, Any]:
         path = jail(body.path)
         who = agents.CURRENT_AGENT.get() or "owner"
         try:
-            locks.check(relpath(config.root, path), who)
+            locks.check(relpath(ws_root(), path), who)
         except agents.Locked as exc:
             raise HTTPException(423, str(exc)) from exc
         try:
-            result = history.revert(path, body.id, who)
+            result = history_for().revert(path, body.id, who)
         except KeyError as exc:
             raise HTTPException(404, f"no such version: {body.id}") from exc
         audit.log(ip=ip, action="revert", path=result["path"], id=body.id)
@@ -1291,7 +1355,7 @@ def create_app(config: Config) -> FastAPI:
         if not cwd.is_dir():
             raise HTTPException(400, f"cwd is not a directory: {body.cwd}")
         await require_approval(
-            "spawn", f"{body.cmd}  (cwd {relpath(config.root, cwd)})", ip, body.cmd
+            "spawn", f"{body.cmd}  (cwd {relpath(ws_root(), cwd)})", ip, body.cmd
         )
         try:
             item = await asyncio.to_thread(
@@ -1304,7 +1368,7 @@ def create_app(config: Config) -> FastAPI:
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
         audit.log(ip=ip, action="spawn", id=item.id, pid=item.pid,
-                  cmd=body.cmd[:300], cwd=relpath(config.root, cwd))
+                  cmd=body.cmd[:300], cwd=relpath(ws_root(), cwd))
         return item.as_dict()
 
     @app.post("/running")
@@ -1352,6 +1416,20 @@ def create_app(config: Config) -> FastAPI:
     # registry is in memory, so an orphan would be unkillable through the API.
     app.router.add_event_handler("shutdown", registry.shutdown)
     app.router.add_event_handler("shutdown", queue.clear)
+
+    # ---- /api/v2: the same surface under a version prefix -----------------
+    # Additive on purpose.  Every path that worked before still works at its
+    # old address, so a client upgrades when it wants to, not when we do.
+    for route in list(app.routes):
+        if isinstance(route, APIRoute) and not route.path.startswith("/api/v2"):
+            app.add_api_route(
+                "/api/v2" + route.path,
+                route.endpoint,
+                methods=sorted(route.methods),
+                name=f"{route.name}_v2",
+                response_model=route.response_model,
+                include_in_schema=False,
+            )
 
     return app
 

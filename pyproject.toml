@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "folderhost"
-version = "1.10.0"
+version = "1.11.0"
 description = "A token-protected terminal and file API for exactly one folder, made to be reached through a cloudflared tunnel."
 readme = "README.md"
 requires-python = ">=3.10"

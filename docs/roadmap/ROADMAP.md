@@ -7,7 +7,7 @@ Proposed evolution from single-folder REST host to optional multi-device remote 
 - [ ] [Phase 0: Baseline audit](PHASE-00.md) — Read-only
 - [x] [Phase 1: Security hardening](PHASE-01.md) — shipped as **1.8.0 + 1.9.0**
 - [x] [Phase 2: Universal AI integration](PHASE-02.md) — shipped as **1.10.0**
-- [ ] [Phase 3: Workspace and target management](PHASE-03.md) — 1.9.0
+- [x] [Phase 3: Workspace and target management](PHASE-03.md) — shipped as **1.11.0**
 - [ ] [Phase 4: FolderHost Studio](PHASE-04.md) — 2.0.0
 - [ ] [Phase 5: FolderHost Hub](PHASE-05.md) — 2.1.0
 - [ ] [Phase 6: Developer and VPS tools](PHASE-06.md) — 2.2.0
