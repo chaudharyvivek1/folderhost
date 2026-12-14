@@ -15,12 +15,14 @@ import threading
 import time
 from pathlib import Path
 from typing import Any, Literal
+from urllib.parse import parse_qs
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
-from . import agents, approvals, auth, executor, processes, redact as redactor, safety
+from . import (agents, approvals, auth, executor, mcp_http, oauth,
+               processes, redact as redactor, safety)
 from .config import VERSION, Config
 from .security import (
     PathEscape,
@@ -251,6 +253,10 @@ def create_app(config: Config) -> FastAPI:
     )
     book = auth.TokenBook(config.token, config.named_tokens,
                           ttl_s=config.token_ttl or None)
+    issuer = oauth.OAuthIssuer(config.oauth_clients, ttl_s=config.oauth_ttl,
+                               enabled=bool(config.oauth_clients))
+    mcp = mcp_http.McpHttp(base_url=f"http://127.0.0.1:{config.port}",
+                           version=VERSION)
     trash = safety.Trash(config.root, enabled=config.trash)
     history = safety.History(config.root, enabled=config.history,
                              keep=config.history_keep)
@@ -281,6 +287,7 @@ def create_app(config: Config) -> FastAPI:
         openapi_url="/openapi.json" if config.docs else None,
     )
     app.state.config = config
+    app.state.mcp = mcp
 
     # ------------------------------------------------------------------ guards
     max_body = config.max_file_write * 4 // 3 + 65_536
@@ -367,6 +374,8 @@ def create_app(config: Config) -> FastAPI:
             request.headers.get("x-folderhost-token"),
         )
         identity = book.resolve(presented)
+        if identity is None:
+            identity = issuer.resolve(presented)
         if identity is None:
             throttle.fail(ip)
             audit.log(ip=ip, action="auth_failed", path=request.url.path)
@@ -969,6 +978,91 @@ def create_app(config: Config) -> FastAPI:
                       for role, caps in sorted(auth.ROLE_CAPABILITIES.items())},
             "identities": book.identities(),
         }
+
+    # -------------------------------------------------------------------- MCP
+    @app.post("/mcp")
+    async def mcp_endpoint(request: Request,
+                           ip: str = Depends(require_token)) -> JSONResponse:
+        """Model Context Protocol over Streamable HTTP.
+
+        One JSON-RPC message per POST; the response comes back in the same
+        connection.  No event stream - a client that wants one gets 405 with
+        Allow: POST rather than a stream that never sends.
+        """
+        if not config.mcp:
+            raise HTTPException(404, "MCP over HTTP is off (FOLDERHOST_MCP=0)")
+        token = extract_token(request.headers.get("authorization"),
+                              request.headers.get("x-folderhost-token")) or ""
+        try:
+            body = await request.json()
+        except Exception:
+            return JSONResponse(mcp_http.McpHttp.error(None, mcp_http.PARSE_ERROR,
+                                                       "body must be JSON"),
+                                status_code=400)
+        if isinstance(body, list):
+            return JSONResponse(mcp_http.McpHttp.error(
+                None, mcp_http.INVALID_REQUEST, "batch requests are not supported"),
+                status_code=400)
+        try:
+            result = await asyncio.to_thread(mcp.handle, body, token)
+        except mcp_http.McpError as exc:
+            return JSONResponse(mcp_http.McpHttp.error(body.get("id"), exc.code,
+                                                       exc.message))
+        if result is None:
+            return JSONResponse({}, status_code=202)
+        return JSONResponse(result)
+
+    @app.get("/mcp")
+    async def mcp_stream() -> JSONResponse:
+        # Honest about what this transport does not do.
+        return JSONResponse({"detail": "this endpoint accepts POST only; the "
+                                       "server-sent event stream is not implemented"},
+                            status_code=405, headers={"Allow": "POST, DELETE"})
+
+    @app.delete("/mcp")
+    async def mcp_close() -> JSONResponse:
+        return JSONResponse({}, status_code=204)
+
+    # ------------------------------------------------------------------ OAuth
+    @app.post("/oauth/token")
+    async def oauth_token(request: Request) -> JSONResponse:
+        """Client credentials only.  No consent screen, no refresh token."""
+        if not issuer.enabled:
+            raise HTTPException(404, "no OAuth clients are configured "
+                                     "(FOLDERHOST_OAUTH_CLIENTS)")
+        # Parsed by hand: python-multipart is one more dependency for one
+        # content type, and this endpoint accepts only two shapes.
+        raw = await request.body()
+        ctype = (request.headers.get("content-type") or "").lower()
+        try:
+            if "json" in ctype:
+                fields = json.loads(raw.decode("utf-8", "replace") or "{}")
+            else:
+                fields = {k: v[0] for k, v in
+                          parse_qs(raw.decode("utf-8", "replace")).items()}
+        except (ValueError, UnicodeDecodeError):
+            fields = {}
+        if not isinstance(fields, dict):
+            fields = {}
+        if (fields.get("grant_type") or "") != "client_credentials":
+            return JSONResponse({"error": "unsupported_grant_type",
+                                 "error_description": "only client_credentials"},
+                                status_code=400)
+        issued = issuer.issue(str(fields.get("client_id") or ""),
+                              str(fields.get("client_secret") or ""))
+        if issued is None:
+            audit.log(ip=client_ip(request), action="oauth_denied",
+                      client=fields.get("client_id"))
+            return JSONResponse({"error": "invalid_client"}, status_code=401,
+                                headers={"WWW-Authenticate": "Basic"})
+        audit.log(ip=client_ip(request), action="oauth_issued",
+                  client=fields.get("client_id"))
+        return JSONResponse(issued, headers={"Cache-Control": "no-store"})
+
+    @app.get("/.well-known/oauth-authorization-server")
+    async def oauth_metadata(request: Request) -> dict[str, Any]:
+        base = config.public_url or str(request.base_url).rstrip("/")
+        return issuer.metadata(base)
 
     @app.post("/tokens")
     async def list_tokens(ip: str = Depends(require_token)) -> dict[str, Any]:

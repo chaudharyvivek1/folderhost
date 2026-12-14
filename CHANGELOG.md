@@ -5,6 +5,26 @@ Notable changes to `folderhost`, newest first, in
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Release dates are
 not recorded in this repository, so the headings carry none.
 
+## [1.10.0] - Phase 2, MCP over HTTP
+
+### Added
+- `POST /mcp` — Model Context Protocol over Streamable HTTP, serving the same
+  nineteen tools as the stdio bridge from the same table
+  (`folderhost/mcp_tools.py`), so the two cannot drift.
+- `POST /oauth/token` — client-credentials grant for clients that fetch a token
+  instead of being handed one, scoped to the role beside the client secret.
+- `GET /.well-known/oauth-authorization-server` — the metadata a client needs to
+  find the token endpoint.
+- `folderhost/oauth.py`, `folderhost/mcp_http.py`, `docs/MCP.md`.
+
+### Changed
+- `folderhost/__init__.py` imports the app lazily, so `folderhost.mcp_tools` can
+  be imported by the stdio bridge without FastAPI installed.
+
+### Security
+- `/mcp` authenticates with the same token as everything else; a tool call is
+  proxied to the route it names, so a role refusal comes from one place.
+
 ## [1.9.0] - Phase 1 of the audit
 
 ### Added
