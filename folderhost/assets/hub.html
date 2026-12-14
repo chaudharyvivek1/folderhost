@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>folderhost hub</title>
+<style>
+  :root {
+    --bg:#0b0d10; --card:#14181d; --card2:#101418; --line:rgba(255,255,255,.08);
+    --tx:#e6edf3; --mu:#8b949e; --mint:#6ee7b7; --red:#f87171; --amber:#e3b341;
+    --mono:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--tx); min-height:100vh;
+         font:14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  header { display:flex; align-items:center; gap:12px; padding:14px 20px;
+           border-bottom:1px solid var(--line); background:var(--card2); }
+  .mark { width:9px; height:9px; border-radius:50%; background:var(--mint); }
+  h1 { font-size:14px; margin:0; letter-spacing:.02em; }
+  .tag { font-size:10.5px; letter-spacing:.16em; color:var(--mu); text-transform:uppercase; }
+  .spacer { flex:1; }
+  main { max-width:1100px; margin:0 auto; padding:22px 20px 60px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; margin-bottom:18px; }
+  h2 { font-size:12px; text-transform:uppercase; letter-spacing:.12em; color:var(--mu); margin:0 0 12px; font-weight:600; }
+  label { display:block; font-size:11.5px; color:var(--mu); margin:0 0 4px; }
+  input, select { width:100%; padding:8px 10px; border-radius:7px; border:1px solid var(--line);
+                  background:var(--card2); color:var(--tx); font:inherit; }
+  input:focus, select:focus { outline:2px solid rgba(110,231,183,.5); outline-offset:1px; }
+  .grid { display:grid; gap:10px; grid-template-columns: repeat(4, minmax(0,1fr)); align-items:end; }
+  .grid.wide { grid-template-columns: 2fr 1fr; }
+  button { font:inherit; padding:8px 14px; border-radius:7px; cursor:pointer;
+           border:1px solid var(--line); background:rgba(255,255,255,.04); color:var(--tx); }
+  button:hover:not(:disabled) { background:rgba(255,255,255,.09); }
+  button:disabled { opacity:.45; cursor:default; }
+  button.primary { border-color:rgba(110,231,183,.35); color:var(--mint); }
+  button.danger { border-color:rgba(248,113,113,.3); color:var(--red); }
+  table { width:100%; border-collapse:collapse; }
+  th, td { text-align:left; padding:9px 8px; border-bottom:1px solid var(--line); font-size:13px; }
+  th { font-size:11px; text-transform:uppercase; letter-spacing:.1em; color:var(--mu); font-weight:600; }
+  tr:last-child td { border-bottom:0; }
+  .mono { font-family:var(--mono); font-size:12px; }
+  .dot { display:inline-block; width:7px; height:7px; border-radius:50%; margin-right:6px; background:var(--mu); }
+  .on { background:var(--mint); } .off { background:var(--red); }
+  .chip { display:inline-block; padding:1px 7px; border-radius:999px; font-size:11px;
+          border:1px solid var(--line); color:var(--mu); }
+  pre { background:var(--card2); border:1px solid var(--line); border-radius:8px;
+        padding:12px; overflow:auto; max-height:340px; font-family:var(--mono); font-size:12px;
+        white-space:pre-wrap; word-break:break-word; margin:0; }
+  .empty { color:var(--mu); padding:18px 0; text-align:center; font-size:13px; }
+  .note { color:var(--mu); font-size:12px; margin-top:8px; }
+  .err { color:var(--red); font-size:12.5px; margin-top:8px; min-height:18px; }
+  @media (max-width: 860px) { .grid { grid-template-columns: 1fr 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <span class="mark" id="dot"></span>
+  <h1>folderhost</h1><span class="tag">hub</span>
+  <span class="spacer"></span>
+  <span class="chip" id="count">no devices</span>
+</header>
+
+<main>
+  <section class="card" id="auth-card">
+    <h2>Hub token</h2>
+    <p class="note">The hub holds a token for every device, so its own token is the
+      most valuable secret here. It stays in this browser's localStorage and is sent
+      as a bearer header; it never appears in a URL.</p>
+    <div class="grid wide" style="margin-top:10px">
+      <div>
+        <label for="token">FOLDERHOST_HUB_TOKEN</label>
+        <input id="token" type="password" autocomplete="off" placeholder="paste the hub token">
+      </div>
+      <div><button class="primary" id="save">Save</button></div>
+    </div>
+    <div class="err" id="auth-err" role="alert"></div>
+  </section>
+
+  <section class="card" id="devices-card" hidden>
+    <h2>Devices</h2>
+    <table>
+      <thead><tr><th>Device</th><th>Status</th><th>Version</th><th>URL</th><th></th></tr></thead>
+      <tbody id="devices"></tbody>
+    </table>
+    <div class="empty" id="devices-empty">No devices yet. Add one below.</div>
+  </section>
+
+  <section class="card" id="add-card" hidden>
+    <h2>Add or update a device</h2>
+    <div class="grid">
+      <div><label for="d-id">id</label><input id="d-id" placeholder="vivek-pc"></div>
+      <div><label for="d-label">label</label><input id="d-label" placeholder="Vivek's PC"></div>
+      <div><label for="d-url">url</label><input id="d-url" placeholder="https://….trycloudflare.com"></div>
+      <div><label for="d-token">device token</label><input id="d-token" type="password" autocomplete="off"></div>
+    </div>
+    <div style="margin-top:12px"><button class="primary" id="add">Save device</button></div>
+    <div class="err" id="add-err" role="alert"></div>
+  </section>
+
+  <section class="card" id="route-card" hidden>
+    <h2>Send a request</h2>
+    <div class="grid">
+      <div><label for="r-device">device</label><select id="r-device"></select></div>
+      <div><label for="r-route">route</label><input id="r-route" value="/info"></div>
+      <div style="grid-column: span 2"><label for="r-body">body (JSON)</label><input id="r-body" value="{}"></div>
+    </div>
+    <div style="margin-top:12px"><button class="primary" id="send">Send</button></div>
+    <div class="err" id="route-err" role="alert"></div>
+    <pre id="route-out" style="margin-top:12px">Nothing sent yet.</pre>
+  </section>
+</main>
+
+<script>
+(function () {
+  'use strict';
+  var KEY = 'folderhost.hubtoken';
+  var token = '';
+  var devices = [];
+  var busy = false;
+
+  function el(id) { return document.getElementById(id); }
+  function node(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;      // untrusted: never innerHTML
+    return n;
+  }
+  function readStore(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
+  function writeStore(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  function forgetStore(k) { try { localStorage.removeItem(k); } catch (e) {} }
+
+  function api(path, body) {
+    return fetch(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+      body: JSON.stringify(body || {})
+    }).then(function (res) {
+      return res.text().then(function (raw) {
+        var data = {};
+        try { data = raw ? JSON.parse(raw) : {}; } catch (e) { data = {}; }
+        if (res.status === 401) { signOut('the hub token was rejected — paste it again'); throw new Error('rejected'); }
+        if (!res.ok) { throw new Error((data && data.detail) || ('request failed (' + res.status + ')')); }
+        return data;
+      });
+    });
+  }
+
+  function signOut(message) {
+    token = ''; forgetStore(KEY);
+    el('devices-card').hidden = true;
+    el('add-card').hidden = true;
+    el('route-card').hidden = true;
+    el('auth-card').hidden = false;
+    el('auth-err').textContent = message || '';
+    el('dot').className = 'dot off';
+    el('count').textContent = 'signed out';
+  }
+
+  function signedIn() {
+    el('auth-card').hidden = true;
+    el('auth-err').textContent = '';
+    el('devices-card').hidden = false;
+    el('add-card').hidden = false;
+    el('route-card').hidden = false;
+  }
+
+  function renderDevices() {
+    var tbody = el('devices');
+    tbody.textContent = '';
+    el('devices-empty').hidden = devices.length > 0;
+    el('count').textContent = devices.length
+      ? (devices.filter(function (d) { return d.online; }).length + ' of ' + devices.length + ' online')
+      : 'no devices';
+    var picker = el('r-device');
+    var previous = picker.value;
+    picker.textContent = '';
+
+    devices.forEach(function (d) {
+      var tr = document.createElement('tr');
+
+      var name = document.createElement('td');
+      name.appendChild(node('div', null, d.label || d.id));
+      name.appendChild(node('div', 'mono', d.id));
+      tr.appendChild(name);
+
+      var status = document.createElement('td');
+      var dot = node('span', 'dot ' + (d.online ? 'on' : 'off'));
+      status.appendChild(dot);
+      status.appendChild(node('span', null, d.online ? 'online' : (d.error || 'offline')));
+      tr.appendChild(status);
+
+      tr.appendChild(node('td', 'mono', d.version || '—'));
+
+      var url = document.createElement('td');
+      url.className = 'mono';
+      url.textContent = d.url;
+      url.title = d.url;
+      tr.appendChild(url);
+
+      var actions = document.createElement('td');
+      var remove = node('button', 'danger', 'Remove');
+      remove.type = 'button';
+      remove.addEventListener('click', function () {
+        remove.disabled = true;
+        api('/devices/remove', { id: d.id })
+          .then(load)
+          .catch(function (err) { el('route-err').textContent = err.message; remove.disabled = false; });
+      });
+      actions.appendChild(remove);
+      tr.appendChild(actions);
+
+      tbody.appendChild(tr);
+
+      var option = document.createElement('option');
+      option.value = d.id;
+      option.textContent = d.label ? (d.label + ' (' + d.id + ')') : d.id;
+      picker.appendChild(option);
+    });
+
+    if (previous) picker.value = previous;
+  }
+
+  function load() {
+    return api('/devices/list', {})
+      .then(function (data) {
+        devices = data.devices || [];
+        renderDevices();
+        el('dot').className = 'dot ' + (devices.some(function (d) { return d.online; }) ? 'on' : 'off');
+      })
+      .catch(function (err) {
+        if (err.message === 'rejected') return;
+        el('devices-empty').hidden = false;
+        el('devices-empty').textContent = 'Could not reach the hub — ' + err.message;
+        el('dot').className = 'dot off';
+      });
+  }
+
+  el('save').addEventListener('click', function () {
+    var value = el('token').value.trim();
+    if (!value) { el('auth-err').textContent = 'paste the hub token first'; return; }
+    token = value; writeStore(KEY, value); el('token').value = '';
+    signedIn(); load();
+  });
+
+  el('add').addEventListener('click', function () {
+    var payload = { id: el('d-id').value.trim(), label: el('d-label').value.trim(),
+                    url: el('d-url').value.trim(), token: el('d-token').value.trim() };
+    if (!payload.id || !payload.url || !payload.token) {
+      el('add-err').textContent = 'id, url and token are all required'; return;
+    }
+    var button = el('add'); button.disabled = true; el('add-err').textContent = '';
+    api('/devices', payload)
+      .then(function () {
+        el('d-id').value = ''; el('d-label').value = ''; el('d-url').value = ''; el('d-token').value = '';
+        return load();
+      })
+      .catch(function (err) { el('add-err').textContent = err.message; })
+      .then(function () { button.disabled = false; });
+  });
+
+  el('send').addEventListener('click', function () {
+    var body = {};
+    try { body = JSON.parse(el('r-body').value || '{}'); }
+    catch (e) { el('route-err').textContent = 'body is not valid JSON'; return; }
+    var device = el('r-device').value;
+    if (!device) { el('route-err').textContent = 'no device selected'; return; }
+    var button = el('send'); button.disabled = true; el('route-err').textContent = '';
+    api('/route', { device: device, route: el('r-route').value.trim(), body: body })
+      .then(function (data) {
+        el('route-out').textContent = data.status + ' · ' + data.duration_ms + ' ms\n\n' +
+          JSON.stringify(data.body, null, 2);
+      })
+      .catch(function (err) { el('route-err').textContent = err.message; })
+      .then(function () { button.disabled = false; });
+  });
+
+  token = readStore(KEY);
+  if (token) { signedIn(); load(); } else { el('auth-err').textContent = ''; }
+})();
+</script>
+</body>
+</html>

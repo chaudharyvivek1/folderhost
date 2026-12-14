@@ -5,6 +5,20 @@ Notable changes to `folderhost`, newest first, in
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Release dates are
 not recorded in this repository, so the headings carry none.
 
+## [1.13.0] - Phase 5, the hub
+
+### Added
+- `python -m folderhost.hub` — a second process that registers devices, probes
+  their health and forwards a request to the one you name.
+- `POST /devices`, `/devices/list`, `/devices/remove`, `POST /route`, `GET /hub`
+  — the registry, the forwarder and a dashboard.
+- `folderhost/hub.py`, `folderhost/assets/hub.html`, `docs/HUB.md`.
+
+### Security
+- The device registry is written `0600` with the mode set before the secret, and
+  a device token is never returned by any route.
+- The hub refuses to start without its own token.
+
 ## [1.12.0] - Phase 4, FolderHost Studio
 
 ### Added
