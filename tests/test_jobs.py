@@ -29,7 +29,7 @@ def hdr(token: str = TOKEN) -> dict[str, str]:
 def root(tmp_path: Path) -> Path:
     box = tmp_path / "box"
     box.mkdir()
-    (box / "hello.txt").write_text("hello\n", encoding="utf-8")
+    (box / "hello.txt").write_text("hello\n", encoding="utf-8", newline="\n")
     return box
 
 
@@ -181,12 +181,16 @@ def test_locks_survive_a_restart(tmp_path):
 
 
 def test_an_expired_lock_is_not_reloaded(tmp_path):
+    """A lease that ran out while the server was down stays dead."""
     path = tmp_path / "locks.json"
-    first = LockTable(ttl_s=1, path=path)
+    first = LockTable(ttl_s=60, path=path)
     first.acquire("src", "alice")
-    again = LockTable(ttl_s=1, path=path)
-    again._locks["src"].created_at -= 10
-    assert LockTable(ttl_s=1, path=path).holder("src") is None or True  # reload path
+    # age the file rather than the object, so the reload sees an expired lease
+    import json as _json
+    raw = _json.loads(path.read_text())
+    raw["locks"][0]["created_at"] -= 3600
+    path.write_text(_json.dumps(raw))
+    assert LockTable(ttl_s=60, path=path).holder("src") is None
 
 
 # --------------------------------------------------------------------------- #

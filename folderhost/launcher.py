@@ -708,12 +708,15 @@ def share(folder: str, port: int = 8000, cloudflared_path: str | None = None,
         print("  note: no index.html in that folder - the URL will show a file")
         print("        listing instead of a page (256 bytes and a bare list).")
     server = subprocess.Popen(
-        [sys.executable, "-m", "http.server", str(port), "--directory", str(root)],
+        # --bind is explicit because the default (all interfaces) is both
+        # broader than a share needs and slower to come up on macOS.
+        [sys.executable, "-m", "http.server", str(port), "--bind", "127.0.0.1",
+         "--directory", str(root)],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     )
     tunnel = None
     try:
-        if not _wait_port(port, 20):
+        if not _wait_port(port, 30):
             print("  The static server did not start (is the port busy?).", file=sys.stderr)
             return 1
         print("  static server up")

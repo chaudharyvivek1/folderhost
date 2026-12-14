@@ -63,7 +63,7 @@ Legend: **I** implemented · **P** partially implemented · **M** missing ·
 | Reconnect after a tunnel change | I | re-register the same id |
 | Remote credential revocation | P | remove the device; `/revoke` on the device |
 | **Outbound agent connections** | **M** | devices are dialled, not dialling |
-| Hardening | **M** | ten findings in `docs/AUDIT-1.17.0.md` |
+| Hardening | **I** | nine of ten findings fixed in 1.18.0; HUB-02 not reproducible and pinned by a test |
 
 ## Phase 6 — Developer tools
 
@@ -106,7 +106,7 @@ Legend: **I** implemented · **P** partially implemented · **M** missing ·
 | Plugin system | I | declarations only, nothing evaluated |
 | Production security assessment | I | `SECURITY.md` §22 |
 
-## The five things that are genuinely not done
+## What is genuinely not done
 
 1. **Windows process isolation** (AUD-06) — the oldest open item, and the only
    one that changes the security claim rather than describing it.
@@ -115,5 +115,5 @@ Legend: **I** implemented · **P** partially implemented · **M** missing ·
 3. **Authorization code + PKCE** (AUD-02) — blocks clients that require consent.
 4. **Hub hardening** (HUB-01 … HUB-10) — nine confirmed defects, one High-severity
    class (SSRF) with a large blast radius.
-5. **Windows and macOS test execution** (AUD-07) — the matrix exists; it has
-   never run.
+5. ~~**Windows and macOS test execution** (AUD-07)~~ — **closed** in 1.18.0:
+   ubuntu, windows and macos all green.

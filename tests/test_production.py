@@ -33,7 +33,7 @@ def hdr() -> dict[str, str]:
 def root(tmp_path: Path) -> Path:
     box = tmp_path / "box"
     box.mkdir()
-    (box / "hello.txt").write_text("hello\n", encoding="utf-8")
+    (box / "hello.txt").write_text("hello\n", encoding="utf-8", newline="\n")
     return box
 
 

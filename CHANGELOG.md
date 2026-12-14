@@ -5,6 +5,36 @@ Notable changes to `folderhost`, newest first, in
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Release dates are
 not recorded in this repository, so the headings carry none.
 
+## [1.18.0] - Phase 11, hub hardening
+
+### Added
+- `folderhost/hubnet.py` — one outbound destination policy: https by default,
+  metadata and internal ranges refused, port allowlist, peer address re-checked
+  after connecting, no redirects followed, response size cap.
+- `folderhost/hubauth.py` — hub identities with capabilities and a closed
+  route map; `FOLDERHOST_HUB_AGENT_TOKEN` and `FOLDERHOST_HUB_TOKENS`.
+- `POST /identity` on the hub, so a 403 can be explained.
+- Per-identity in-flight limit; `FOLDERHOST_HUB_TIMEOUT`,
+  `FOLDERHOST_HUB_MAX_RESPONSE`, `FOLDERHOST_HUB_ALLOWED_HOSTS`,
+  `FOLDERHOST_HUB_ALLOWED_PORTS` and the four `ALLOW_*` opt-ins.
+- `docs/PHASE-11-REPORT.md`.
+
+### Changed
+- The hub loads `.env` like the main server, and prints the files it read and the
+  identity names it has — never a token.
+- Probing runs off the event loop, through one bounded pool per process.
+- A device that fails the destination policy is kept and marked `valid: false`
+  with the reason, rather than deleted.
+
+### Fixed
+- **SSRF:** the hub would POST to any address, including cloud metadata.
+- **Credential split:** one token could both administer the fleet and route.
+- **Plaintext:** `http://` device URLs were accepted.
+- **Windows ACL:** the registry is now given an explicit ACL.
+- **Unbounded reads and threads**, and a timeout that fired before the device's.
+- **CI:** the three-platform matrix had been failing since it was added; it is
+  green as of run 49294199563.
+
 ## [1.17.0] - Phase 9, production
 
 ### Added
