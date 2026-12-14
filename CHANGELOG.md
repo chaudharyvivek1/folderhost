@@ -1,0 +1,160 @@
+# Changelog
+
+Notable changes to `folderhost`, newest first, in
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) form and
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html). Release dates are
+not recorded in this repository, so the headings carry none.
+
+## [1.8.0] - unreleased
+
+The security-hardening release: roles, a refusal to self-approve, and defaults
+that start closed.
+
+### Added
+
+- A capability-scoped role model: `viewer`, `developer`, `operator` and `owner`,
+  each a fixed set of capabilities.
+- Every route declares the capability it needs; without it the answer is `403`,
+  and the detail names the capability rather than the route.
+
+### Changed
+
+- Approvals are on by default: `FOLDERHOST_APPROVALS` now has to be set to `0`
+  to remove the gate. The default approve routes stay `spawn` and `delete`.
+
+### Security
+
+- **A request can no longer approve itself.** An approval created by one agent
+  cannot be granted by that same agent, whatever token or address it presents.
+- The role model closes the token's all-or-nothing gap: a `viewer` reads and
+  lists, and cannot run a command or write a file.
+- Secure defaults for an internet-facing install: the address allowlist and the
+  sandbox requirement are the starting point, not optional hardening.
+
+## [1.7.0]
+
+Undo. Delete and overwrite both keep a copy, in `.folderhost` where the file API
+cannot reach it.
+
+### Added
+
+- `/delete` moves the target into `.folderhost/trash/<id>/` with a manifest
+  instead of unlinking it, and a symlink is moved as a link, never followed.
+  `/trash` lists, `/restore` puts back, `/purge` is the only real destruction.
+- `/history` and `/revert`: the previous contents of every file `/write` or
+  `/patch` replaced, up to `FOLDERHOST_HISTORY_KEEP` versions per path. A revert
+  snapshots what it replaced, so it is itself undoable.
+- `if_mtime` and `if_mtime_ns` on `/write`: a stale write is a `409` instead of
+  a silent overwrite.
+
+## [1.6.0]
+
+### Added
+
+- `/patch` replaces exact text: zero matches is a `409` and nothing changes, and
+  two or more is a `409` until you pass `count: 0` or more context.
+- `/stat` returns size, `mtime` and `mtime_ns` for a path, without its contents.
+
+### Fixed
+
+- Output was truncated at the head, throwing away the part of a failing build
+  that says why. Each stream keeps its first half and its last half now, and
+  replaces the middle with a byte count.
+- On Windows a timeout could hang the request for ever: a grandchild holding the
+  pipes open left `communicate()` with no second bound. It is bounded now.
+
+## [1.5.0]
+
+### Added
+
+- Named tokens: `FOLDERHOST_TOKENS=alice:<tok>,bob:<tok>` gives every agent its
+  own credential, and `FOLDERHOST_TOKEN` is recorded as `owner`. The audit log
+  gains an `agent` field, and the approvals and process lists show it.
+- Advisory locks: `/lock`, `/unlock` and `/locks`. A folder lock covers its
+  children, expires after `FOLDERHOST_LOCK_TTL`, and makes `/write`, `/patch`,
+  `/move`, `/delete` and `/revert` answer `423` for anyone else.
+
+## [1.4.0]
+
+### Added
+
+- The approval gate: `FOLDERHOST_APPROVALS`, `FOLDERHOST_APPROVE_ROUTES`,
+  `FOLDERHOST_APPROVAL_TIMEOUT`, `FOLDERHOST_APPROVAL_DEFAULT`,
+  `FOLDERHOST_APPROVE_CMDS`, `FOLDERHOST_DENY_CMDS` and
+  `FOLDERHOST_APPROVAL_IPS`. A refused request is a `403` naming the rule.
+- The widget at `/ui`: a draggable circle with a count of pending requests and
+  three tabs - Approvals, Processes, Rules. It loads without a token, because a
+  browser cannot send an `Authorization` header for a page.
+
+### Changed
+
+- Approvals ship off by default, so an upgrade never blocks existing scripts.
+
+## [1.3.0]
+
+### Added
+
+- `/spawn` starts a command in its own process group and returns at once, with
+  `/processes`, `/kill` and `/logs` to list, stop and read it. Output goes into a
+  log capped at `FOLDERHOST_SPAWN_LOG_BYTES`; the surplus is discarded, so the
+  child never blocks on a full pipe and the disk never fills.
+- `FOLDERHOST_SPAWN_TTL`: a reaper wakes every five seconds and kills anything
+  past its lifetime, and tracked processes die with the server. Spawning is off
+  unless `FOLDERHOST_ALLOW_SPAWN=1`.
+- `/selftest`: two probes that need a file outside the jail, decided by the host
+  rather than the command's exit code, so the server can say whether commands
+  are actually confined.
+
+## [1.2.0]
+
+### Added
+
+- Baseline security headers: `X-Content-Type-Options`, `X-Frame-Options`,
+  `Referrer-Policy`, the two cross-origin policies, a `Content-Security-Policy`,
+  `Cache-Control: no-store`, and HSTS over https.
+- `FOLDERHOST_ALLOW_IPS`, an allowlist of exact addresses or CIDR blocks.
+
+### Changed
+
+- `GET /` no longer fingerprints the build, and `.folderhost` is refused by the
+  file API, so the handover notes and audit log cannot come back out via
+  `/read`.
+
+### Fixed
+
+- `/exec` was unusable for networked commands on Windows: Winsock needs
+  `SystemRoot` to load its service provider, so pip, git, curl and `urllib` all
+  died with WinError 10106. A fixed whitelist of Windows variables now passes
+  through.
+
+## [1.1.0]
+
+The first audit, and eight defects fixed with a regression test each.
+
+### Fixed
+
+- `/search` read files outside the jail through a symlinked directory, because
+  `Path.rglob` follows links and the jail check ran before the walk descended.
+  The walk uses `os.walk(followlinks=False)` now and re-checks every candidate.
+- Spoofing `CF-Connecting-IP` defeated the lockout (the header is trusted from a
+  loopback peer only, unless `FOLDERHOST_TRUST_PROXY=1`), a bare
+  `Authorization: Bearer` was accepted as a token, and Swagger was public.
+- A command could hang its request for ever after a timeout, and a huge body was
+  parsed into memory before any route saw it. The wait is bounded now and an
+  oversized `Content-Length` is refused with `413`.
+- A TOCTOU window before the open (`O_NOFOLLOW` now), a symlinked directory
+  deleted through its link, `env` overriding `HOME`, Windows killing only the
+  shell, an audit log that grew without limit, `/move` into itself, a directory
+  passed to `/read` raising `500`, unbounded walks, and a racy concurrency cap.
+
+## [1.0.0]
+
+### Added
+
+- A token-protected HTTP API over exactly one folder: `/exec` to run a shell
+  command with the folder as its working directory, and the file routes - read,
+  write, list, mkdir, move, delete, search - with base64 for binary.
+- The path jail: every path from every route is resolved, symlinks included, and
+  compared against the root before anything is opened.
+- A timeout, an output cap, a sanitised environment and process-group kill on
+  `/exec`, plus the JSONL audit log and `/healthz` without a token.

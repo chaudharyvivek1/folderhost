@@ -1,13 +1,11 @@
-"""Who is calling, and who is editing what.
+"""Advisory locks, and the identity of the caller.
 
 Two agents pointed at one folder used to be indistinguishable: one token, no
 names, and `/write` silently overwrote whatever the other agent had just
 written.  This module adds the two missing pieces.
 
-* **Named tokens.** ``FOLDERHOST_TOKENS=alice:<tok>,bob:<tok>`` gives every
-  agent its own credential, so the audit log, the approvals list and the
-  process list can say *which* agent did it.  ``FOLDERHOST_TOKEN`` still works
-  and is recorded as ``owner``.
+Tokens and roles live in :mod:`folderhost.auth`; this module keeps the
+identity of the request in flight, and the locks.
 * **Locks.** A short lease on a path so two agents do not run ``npm install``
   on the same tree at once.  A lock on a folder covers everything under it,
   locks expire on their own, and a lock is advisory: it stops a *polite* caller,
@@ -17,7 +15,6 @@ written.  This module adds the two missing pieces.
 from __future__ import annotations
 
 import contextvars
-import hmac
 import threading
 import time
 from dataclasses import dataclass
@@ -32,35 +29,6 @@ CURRENT_AGENT: contextvars.ContextVar[str | None] = contextvars.ContextVar(
 
 class Locked(RuntimeError):
     """Raised when someone else holds the lock for a path."""
-
-
-class TokenBook:
-    """Maps a presented token to a name, in constant time per comparison."""
-
-    def __init__(self, default_token: str | None = None, named=()) -> None:
-        self._entries: list[tuple[str, str]] = []
-        if default_token:
-            self._entries.append((default_token, "owner"))
-        for raw in named or ():
-            name, _, token = str(raw).partition(":")
-            name, token = name.strip(), token.strip()
-            if name and token:
-                self._entries.append((token, name[:32]))
-
-    @property
-    def names(self) -> list[str]:
-        return sorted({name for _, name in self._entries})
-
-    def resolve(self, presented: str | None) -> str | None:
-        """Return the agent name for a token, or None.  Never short-circuits."""
-        if not presented:
-            return None
-        found: str | None = None
-        for token, name in self._entries:
-            if hmac.compare_digest(token.encode("utf-8"),
-                                   presented.encode("utf-8")):
-                found = name
-        return found
 
 
 @dataclass

@@ -99,10 +99,11 @@ FOLDERHOST_APPROVAL_DEFAULT=deny
 # The widget itself. 0 = do not serve /ui.
 FOLDERHOST_UI=1
 
-# Several agents, one folder. Give each its own token so the audit log and the
-# widget can name who did what. The main FOLDERHOST_TOKEN still works, as
-# "owner".
-# FOLDERHOST_TOKENS=alice:paste-a-token-here,bob:and-another-one
+# Several agents, one folder. Give each its own token AND role so the audit log
+# and the widget can name who did what, and so none of them can do everything.
+# Roles: viewer, developer, operator, owner. A two-part entry is a developer.
+# FOLDERHOST_TOKENS=alice:paste-a-token-here:developer,bob:another:operator
+# The main FOLDERHOST_TOKEN still works, as "owner".
 # Undo: /delete goes to .folderhost/trash, and overwrites keep the previous
 # version. Both are restorable through the API and the widget.
 FOLDERHOST_TRASH=1

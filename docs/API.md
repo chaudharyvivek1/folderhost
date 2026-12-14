@@ -109,10 +109,19 @@ hitting `/` is redirected here. The page asks for the token once and keeps it in
              "ip":"203.0.113.7","created_at":1765000000.0,"age_s":1.5,
              "expires_in_s":119}],
  "rules":{"enabled":true,"approve_routes":["spawn","delete"],"timeout_s":120,
-          "default":"deny","allow_cmds":[],"deny_cmds":[],"allowed_ips":[]}}
+          "default":"deny","allow_cmds":[],"deny_cmds":[],"allowed_ips":[]},
+ "roles":{"developer":["exec","process","read","write"],"owner":["approve","delete",
+          "exec","process","read","write"],"operator":["delete","exec","process",
+          "read","write"],"viewer":["read"]},
+ "identities":[{"name":"alice","role":"developer","capabilities":["exec","process",
+                "read","write"]}]}
 ```
 `enabled` is the field to trust: a server with approvals switched off still
-reports the rules it *would* apply.
+reports the rules it *would* apply. `roles` and `identities` are names and
+capabilities only - a token never leaves the server.
+
+A route the caller's role cannot reach answers `403` with a detail like
+`"alice (viewer) cannot write"`.
 
 ## `POST /decide`
 ```json

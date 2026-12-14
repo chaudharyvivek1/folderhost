@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from folderhost.agents import Locked, LockTable, TokenBook
+from folderhost.agents import Locked, LockTable
 from folderhost.api import create_app
 from folderhost.config import Config
 
@@ -36,34 +36,9 @@ def root(tmp_path: Path) -> Path:
 
 
 def make(root: Path, **kwargs) -> TestClient:
-    kwargs.setdefault("named_tokens", (f"alice:{ALICE}", f"bob:{BOB}"))
+    kwargs.setdefault("named_tokens", (f"alice:{ALICE}:operator", f"bob:{BOB}:operator"))
+    kwargs.setdefault("approvals", False)   # the gate has its own tests
     return TestClient(create_app(Config(root=root, token=OWNER, **kwargs)))
-
-
-# --------------------------------------------------------------------------- #
-# the token book
-# --------------------------------------------------------------------------- #
-def test_token_book_resolves_names():
-    book = TokenBook(OWNER, (f"alice:{ALICE}", f"bob:{BOB}"))
-    assert book.resolve(OWNER) == "owner"
-    assert book.resolve(ALICE) == "alice"
-    assert book.resolve(BOB) == "bob"
-    assert book.resolve("nope") is None
-    assert book.resolve(None) is None
-    assert book.resolve("") is None
-    assert book.names == ["alice", "bob", "owner"]
-
-
-def test_both_tokens_work_over_http(root):
-    client = make(root)
-    assert client.post("/read", json={"path": "shared.txt"},
-                       headers=hdr(ALICE)).status_code == 200
-    assert client.post("/read", json={"path": "shared.txt"},
-                       headers=hdr(BOB)).status_code == 200
-    assert client.post("/read", json={"path": "shared.txt"},
-                       headers=hdr(OWNER)).status_code == 200
-    assert client.post("/read", json={"path": "shared.txt"},
-                       headers=hdr("wrong")).status_code == 401
 
 
 def test_the_audit_log_names_the_agent(root, tmp_path):

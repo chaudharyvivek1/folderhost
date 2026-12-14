@@ -144,10 +144,11 @@ def test_approvals_endpoint_shape(root):
 def test_rules_say_whether_the_gate_is_on(root):
     """A disabled gate must be visible: otherwise an idle server and a switched-off
     one look identical in the widget."""
-    off = make(root).post("/approvals", json={}, headers=auth()).json()
+    on = make(root).post("/approvals", json={}, headers=auth()).json()
+    assert on["rules"]["enabled"] is True          # the default, since 1.8.0
+    off = make(root, approvals=False).post("/approvals", json={},
+                                           headers=auth()).json()
     assert off["rules"]["enabled"] is False
-    on = make(root, approvals=True).post("/approvals", json={}, headers=auth()).json()
-    assert on["rules"]["enabled"] is True
 
 
 def test_approvals_requires_the_token(root):
@@ -259,3 +260,35 @@ def test_a_browser_landing_on_root_is_sent_to_the_widget(root):
     api = client.get("/", headers={"accept": "application/json"})
     assert api.status_code == 200
     assert api.json()["service"] == "folderhost"
+
+
+def test_approvals_are_on_by_default(root):
+    """A fresh install must gate the risky routes, not rely on the operator."""
+    assert Config(root=root, token=TOKEN).approvals is True
+
+
+def test_a_request_cannot_approve_itself(root):
+    """The point of the gate is that somebody else looks at it."""
+    client = make(root, allow_spawn=True, approvals=True, approve_routes=("spawn",),
+                  approval_timeout=5,
+                  named_tokens=("alice:tok-alice-123456:owner",
+                                "bob:tok-bob-123456:owner"))
+    import threading, time as _t
+    threading.Thread(
+        target=lambda: client.post("/spawn", json={"cmd": "echo hi"},
+                                   headers={"Authorization": "Bearer tok-alice-123456"}),
+        daemon=True).start()
+    for _ in range(40):
+        _t.sleep(0.05)
+        pending = client.post("/approvals", json={},
+                              headers={"Authorization": "Bearer tok-alice-123456"}).json()["pending"]
+        if pending:
+            break
+    assert pending, "the request never reached the queue"
+    mine = client.post("/decide", json={"id": pending[0]["id"], "allow": True},
+                       headers={"Authorization": "Bearer tok-alice-123456"})
+    assert mine.status_code == 403
+    assert "cannot approve its own request" in mine.json()["detail"]
+    other = client.post("/decide", json={"id": pending[0]["id"], "allow": False},
+                        headers={"Authorization": "Bearer tok-bob-123456"})
+    assert other.status_code == 200
