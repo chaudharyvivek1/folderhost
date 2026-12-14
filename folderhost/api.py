@@ -338,6 +338,8 @@ def create_app(config: Config) -> FastAPI:
     queue_jobs = jobs_module.JobStore(state_dir / "jobs.json",
                                       default_lease=config.job_lease)
     journal = reliability.ProcessJournal(state_dir / "processes.json")
+    plugin_tools, plugin_problems = tools.load_plugins(config.plugins_file)
+    tool_table = {**tools.BY_NAME, **{t.name: t for t in plugin_tools}}
     guard = reliability.DiskGuard(config.root, config.min_free_mb)
     _backup_cache: dict[Path, reliability.Backup] = {}
 
@@ -593,6 +595,12 @@ def create_app(config: Config) -> FastAPI:
             "cpu_count": os.cpu_count(),
             "disk": {"total": disk.total, "free": disk.free, "used": disk.used},
             "sandbox": config.sandbox_resolved,
+            # The one production signal that overrides every other control.
+            "elevated": reliability.is_elevated(),
+            "isolation_note": ("running with administrator rights: a command "
+                               "through /exec can change anything on this machine"
+                               if reliability.is_elevated() else
+                               "running as a normal user account"),
             "isolated": config.isolated,
             "sandbox_network": config.sandbox_net if config.isolated else True,
             "limits": {
@@ -1093,6 +1101,12 @@ def create_app(config: Config) -> FastAPI:
                   confined=confined)
         return {
             "sandbox": config.sandbox_resolved,
+            # The one production signal that overrides every other control.
+            "elevated": reliability.is_elevated(),
+            "isolation_note": ("running with administrator rights: a command "
+                               "through /exec can change anything on this machine"
+                               if reliability.is_elevated() else
+                               "running as a normal user account"),
             "confined": confined,
             "checks": checks,
             "note": (
@@ -1236,12 +1250,19 @@ def create_app(config: Config) -> FastAPI:
     @app.post("/tools")
     async def list_tools(ip: str = Depends(require_token)) -> dict[str, Any]:
         """The closed catalogue.  There is no tool that takes a command."""
-        return {"tools": tools.catalogue(), "root": relpath(ws_root(), ws_root())}
+        listed = tools.catalogue()
+        for plugin in plugin_tools:
+            ok, reason = tools.available(plugin)
+            listed.append({"name": plugin.name, "summary": plugin.summary,
+                           "kind": plugin.kind, "available": ok,
+                           "reason": reason, "plugin": True})
+        return {"tools": listed, "plugins": plugin_problems,
+                "root": relpath(ws_root(), ws_root())}
 
     @app.post("/tool")
     async def run_tool(body: ToolRequest, request: Request,
                        ip: str = Depends(require_token)) -> dict[str, Any]:
-        tool = tools.BY_NAME.get(body.name)
+        tool = tool_table.get(body.name)
         if tool is None:
             raise HTTPException(404, f"unknown tool: {body.name} (see POST /tools)")
         if tool.kind == "mutate":
@@ -1253,8 +1274,11 @@ def create_app(config: Config) -> FastAPI:
             await require_approval("tool", f"{body.name} {body.args}", ip,
                                    body.name)
         try:
-            result = await asyncio.to_thread(tools.run, body.name, body.args,
-                                             ws_root())
+            if tool.name in tools.BY_NAME:
+                result = await asyncio.to_thread(tools.run, body.name, body.args,
+                                                 ws_root())
+            else:
+                result = await asyncio.to_thread(_run_plugin, tool, body.args)
         except tools.ToolError as exc:
             raise HTTPException(400, str(exc)) from exc
         if body.name == "ports" and result.get("ok"):
@@ -1705,6 +1729,29 @@ def create_app(config: Config) -> FastAPI:
             )
 
     return app
+
+
+def _run_plugin(tool, args: dict) -> dict:
+    """Run a declared plugin tool: fixed argv, no shell, from the workspace."""
+    import subprocess as _sp
+    import time as _time
+    argv = tool.build(args or {})
+    started = _time.monotonic()
+    try:
+        completed = _sp.run(argv, stdin=_sp.DEVNULL, stdout=_sp.PIPE,
+                            stderr=_sp.PIPE, timeout=tool.timeout, check=False,
+                            shell=False)
+    except _sp.TimeoutExpired:
+        return {"name": tool.name, "ok": False, "timed_out": True,
+                "output": f"{tool.name} did not finish within {tool.timeout}s",
+                "duration_ms": int((_time.monotonic() - started) * 1000)}
+    out = completed.stdout.decode("utf-8", "replace")
+    err = completed.stderr.decode("utf-8", "replace")
+    return {"name": tool.name, "ok": completed.returncode == 0,
+            "exit_code": completed.returncode,
+            "output": out if completed.returncode == 0 else out + err,
+            "duration_ms": int((_time.monotonic() - started) * 1000),
+            "argv": argv, "plugin": True}
 
 
 def _sha256_of(path: Path) -> str:

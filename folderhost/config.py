@@ -9,7 +9,7 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-VERSION = "1.16.0"
+VERSION = "1.17.0"
 
 
 class ConfigError(RuntimeError):
@@ -46,6 +46,12 @@ def _workspaces_path(raw: str | None) -> Path | None:
         if candidate.is_file():
             return candidate.resolve()
     return None
+
+
+def _optional_path(raw: str | None) -> Path | None:
+    """A path that is allowed not to exist yet, unlike FOLDERHOST_WORKSPACES."""
+    text = (raw or "").strip()
+    return Path(text).expanduser().resolve() if text else None
 
 
 def _csv(name: str) -> tuple[str, ...]:
@@ -116,6 +122,7 @@ class Config:
     max_per_agent: int = 0             # concurrent /exec per agent; 0 = no limit
     min_free_mb: int = 0               # refuse writes below this much free disk
     backup_keep: int = 5               # backups kept per workspace
+    plugins_file: Path | None = None   # FOLDERHOST_PLUGINS: extra declared tools
     max_list_files: int = 20_000
     max_search_files: int = 5_000
     search_budget_s: int = 15
@@ -231,6 +238,7 @@ def load_config(root: str | Path | None = None, token: str | None = None,
         max_per_agent=_int("FOLDERHOST_MAX_PER_AGENT", 0, minimum=0),
         min_free_mb=_int("FOLDERHOST_MIN_FREE_MB", 0, minimum=0),
         backup_keep=_int("FOLDERHOST_BACKUP_KEEP", 5, minimum=1),
+        plugins_file=_optional_path(os.environ.get("FOLDERHOST_PLUGINS")),
         max_list_files=_int("FOLDERHOST_MAX_LIST_FILES", 20_000),
         max_search_files=_int("FOLDERHOST_MAX_SEARCH_FILES", 5_000),
         search_budget_s=_int("FOLDERHOST_SEARCH_BUDGET_S", 15),

@@ -392,6 +392,21 @@ Two habits worth keeping:
   output from `/logs`. That is a real check - the page rendered, the server
   compiled - without a browser window on the host.
 
+## Running it for real
+
+Installers for Linux, macOS and Windows; a Python client with no dependencies;
+plugins that are declarations rather than code; and the one signal that matters
+more than any other — `POST /info` answers `elevated: true` when the process can
+change anything on the machine.
+
+There is **no self-updater**, on purpose: a tool that holds a shell and can
+fetch and execute its own updates is a supply-chain risk larger than the
+convenience. `git pull`, read the changelog, restart.
+
+[docs/PRODUCTION.md](docs/PRODUCTION.md) has the dedicated-account recipe, the
+teams model (a person is a named token with a role), and the pre-production
+checklist.
+
 ## Reliability
 
 Spawns are journalled, so a crash leaves a trail instead of a mystery — `/orphans`

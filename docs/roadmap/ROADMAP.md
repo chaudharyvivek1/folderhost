@@ -13,7 +13,7 @@ Proposed evolution from single-folder REST host to optional multi-device remote 
 - [x] [Phase 6: Developer and VPS tools](PHASE-06.md) — shipped as **1.14.0**
 - [x] [Phase 7: Multi-agent collaboration](PHASE-07.md) — shipped as **1.15.0**
 - [x] [Phase 8: Reliability and performance](PHASE-08.md) — shipped as **1.16.0**
-- [ ] [Phase 9: Production platform](PHASE-09.md) — 3.0.0
+- [x] [Phase 9: Production platform](PHASE-09.md) — shipped as **1.17.0**
 
 ## Version numbering
 

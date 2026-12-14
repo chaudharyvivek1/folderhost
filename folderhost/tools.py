@@ -245,3 +245,58 @@ def as_json(text: str):
         return json.loads(text)
     except (ValueError, TypeError):
         return text
+
+
+# --------------------------------------------------------------------------- #
+# plugins: extra tools, declared not written
+# --------------------------------------------------------------------------- #
+def load_plugins(path: Path | None) -> tuple[list[Tool], list[str]]:
+    """Read extra tools from a JSON file.
+
+    A plugin is a *declaration*, not code: a name, a summary, an argv template
+    and whether it mutates. Nothing is imported and nothing is evaluated, so a
+    plugin cannot do anything the catalogue could not already do - which is the
+    only kind of plugin worth having in a process that holds a shell.
+
+    ``{"tools": [{"name": "compose.up", "summary": "…", "kind": "mutate",
+                  "argv": ["docker", "compose", "up", "-d"],
+                  "cwd": true, "timeout": 120}]}``
+    """
+    if not path:
+        return [], []
+    if not Path(path).is_file():
+        return [], [f"{path} is not a file"]
+    try:
+        raw = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        return [], [f"cannot read {path}: {exc}"]
+
+    loaded: list[Tool] = []
+    problems: list[str] = []
+    for entry in raw.get("tools", []) if isinstance(raw, dict) else []:
+        name = str(entry.get("name") or "").strip()
+        argv = entry.get("argv")
+        kind = str(entry.get("kind") or "read").strip()
+        if not name or not isinstance(argv, list) or not argv:
+            problems.append(f"{name or '?'}: needs a name and a non-empty argv")
+            continue
+        if name in BY_NAME:
+            problems.append(f"{name}: already a built-in tool")
+            continue
+        if kind not in ("read", "mutate"):
+            problems.append(f"{name}: kind must be read or mutate")
+            continue
+        if not all(isinstance(part, str) for part in argv):
+            problems.append(f"{name}: every argv element must be a string")
+            continue
+        binary = argv[0]
+        timeout = max(1, min(int(entry.get("timeout") or 20), 3600))
+        loaded.append(Tool(
+            name=name,
+            summary=str(entry.get("summary") or "")[:200],
+            kind=kind,
+            binary=binary,
+            build=(lambda parts: (lambda args: list(parts)))(argv),
+            timeout=timeout,
+        ))
+    return loaded, problems
