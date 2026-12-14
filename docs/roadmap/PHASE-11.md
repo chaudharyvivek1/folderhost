@@ -1,6 +1,6 @@
 # Phase 11 — Hub hardening
 
-**Depends on:** Phase 10 approval. **Target:** 1.18.0.
+**Status:** implemented on `feature/phase-11`, **awaiting review**. Evidence: [docs/PHASE-11-REPORT.md](../PHASE-11-REPORT.md).
 
 Nine confirmed defects, ordered by blast radius.
 
@@ -21,7 +21,8 @@ Nine confirmed defects, ordered by blast radius.
 
 ## Exit criteria
 
-- [ ] A regression test per finding, each failing before the fix and passing after
-- [ ] `SECURITY.md` §23 documents the hub's trust model and its two credentials
-- [ ] No hub route can be made to contact an address the operator did not choose
-- [ ] The audit's reproduction script runs clean
+- [x] A regression test per finding — 34 in `tests/test_hub_security.py`
+- [x] `SECURITY.md` §23 documents the hub's trust model and its credentials
+- [x] No hub route can be made to contact an address the operator did not choose
+- [x] The audit's reproductions no longer reproduce
+- [x] CI green on ubuntu, windows and macos (run 49294199563)

@@ -21,11 +21,16 @@ in [docs/roadmap/](docs/roadmap/), and Phase 0's evidence report is
 | 1.15.0 | Job queue, leases that survive a restart, `if_sha256` conflicts |
 | 1.16.0 | Process journal, disk floor, backups |
 | 1.17.0 | Installers, a Python client, declared plugins, `/info` reporting `elevated` |
+| 1.18.0 | Hub hardening: one outbound destination policy, separate hub identities, bounded I/O, and a CI matrix that finally runs |
 
 Every release kept the previous surface working. `/api/v2` exists so a future
 breaking change has somewhere to live, and nothing has needed it yet.
 
 ## Next, in the order I would take them
+
+**0. MCP client verification.** No ChatGPT, Claude or Cursor has ever connected
+to this. The protocol is implemented and tested; "compatible" is a claim about
+clients, and it is unproven.
 
 **1. Isolation as an installer option.** The open item since the Phase 1 audit.
 `docs/PRODUCTION.md` gives the commands to run folderhost as a dedicated

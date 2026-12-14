@@ -104,9 +104,57 @@ Deliberate limits, all of them honest:
   long-lived connection to supervise. The cost: a device that is down fails at
   request time instead of vanishing from a live socket.
 - **No pairing ceremony.** Adding a device is one authenticated POST. There is
-  no QR code, no out-of-band confirmation, no per-device approval — the hub
+  no QR code, no out-of-band confirmation, no per-device approval — the admin
   token is the trust anchor, and if it leaks, every device it knows about leaks
-  with it.
+  with it. That is why the admin and agent credentials are separate.
+
+## Who may do what
+
+Two credentials, on purpose. Before 1.18.0 one token both administered the fleet
+and forwarded requests, which meant an agent that only needed to send a request
+could register a device pointing anywhere.
+
+```bash
+FOLDERHOST_HUB_TOKEN=<admin>          # register, remove, and everything else
+FOLDERHOST_HUB_AGENT_TOKEN=<agent>    # forward requests; no fleet changes
+# or, for more than two:
+FOLDERHOST_HUB_TOKENS=alice:<tok>:operator,carol:<tok>:observer
+```
+
+| Role | May |
+|---|---|
+| `admin` | everything, including changing the device list |
+| `operator` | every kind of request; no device-list changes |
+| `agent` | forward requests and read; no fleet listing, no credential routes |
+| `observer` | look, do not touch |
+
+`POST /identity` says what the token you hold can do, which is what a 403 should
+point you at. The route→capability map is closed: a device route that is not in
+it cannot be forwarded at all.
+
+## Where the hub may connect
+
+Every outbound request — probe, health check, version check, forward — goes
+through one policy:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| https only | on | `http://` refused unless the host is loopback or you set `FOLDERHOST_HUB_ALLOW_PLAINTEXT=1` |
+| `FOLDERHOST_HUB_ALLOW_PRIVATE` | off | allow 10/8, 172.16/12, 192.168/16, link-local |
+| `FOLDERHOST_HUB_ALLOW_LOOPBACK` | off | allow 127/8 and ::1 |
+| `FOLDERHOST_HUB_ALLOWED_HOSTS` | unset | an explicit allowlist, checked before DNS |
+| `FOLDERHOST_HUB_ALLOWED_PORTS` | 80, 443, 8080, 8443, 8787, 8788 | ports a device may live on |
+| `FOLDERHOST_HUB_TIMEOUT` | 20 | seconds; keep it above the device's `/exec` allowance |
+| `FOLDERHOST_HUB_MAX_RESPONSE` | 10485760 | bytes read from one response |
+
+Cloud metadata addresses (`169.254.169.254`, `100.100.100.200`, `fd00:ec2::254`)
+are refused by name and by resolved address. Redirects are not followed. The
+peer address is re-checked after connecting, so a name that changes between
+validation and connection is caught before a request is sent.
+
+A device that no longer satisfies the policy is kept in the registry marked
+`valid: false` with the reason, rather than deleted — the operator needs to see
+what changed.
 
 ## Security
 
