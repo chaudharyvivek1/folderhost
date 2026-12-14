@@ -9,7 +9,7 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-VERSION = "1.9.0"
+VERSION = "1.10.0"
 
 
 class ConfigError(RuntimeError):
@@ -82,6 +82,10 @@ class Config:
     ui: bool = True                    # serve the widget at /ui
     named_tokens: tuple[str, ...] = ()  # "name:token[:role]" pairs, FOLDERHOST_TOKENS
     token_ttl: int = 0                 # seconds a token lives; 0 = until restart
+    mcp: bool = True                   # serve MCP over HTTP at POST /mcp
+    oauth_clients: tuple[str, ...] = ()  # "id:secret[:role]" for /oauth/token
+    oauth_ttl: int = 3_600             # seconds an issued OAuth token lives
+    public_url: str = ""               # issuer advertised in OAuth metadata
     trash: bool = True                 # /delete moves instead of unlinking
     history: bool = True               # keep the previous contents of a file
     history_keep: int = 10             # versions kept per path
@@ -187,6 +191,10 @@ def load_config(root: str | Path | None = None, token: str | None = None,
         ui=_bool("FOLDERHOST_UI", True),
         named_tokens=_csv("FOLDERHOST_TOKENS"),
         token_ttl=_int("FOLDERHOST_TOKEN_TTL", 0, minimum=0),
+        mcp=_bool("FOLDERHOST_MCP", True),
+        oauth_clients=_csv("FOLDERHOST_OAUTH_CLIENTS"),
+        oauth_ttl=_int("FOLDERHOST_OAUTH_TTL", 3_600),
+        public_url=(os.environ.get("FOLDERHOST_PUBLIC_URL") or "").strip(),
         trash=_bool("FOLDERHOST_TRASH", True),
         history=_bool("FOLDERHOST_HISTORY", True),
         history_keep=_int("FOLDERHOST_HISTORY_KEEP", 10),

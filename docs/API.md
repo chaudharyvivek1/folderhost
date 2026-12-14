@@ -164,6 +164,36 @@ symlink can be locked without following it.
  "enabled":true,"ttl_s":300,"agent":"bob"}
 ```
 
+## `POST /mcp`
+JSON-RPC 2.0 over Streamable HTTP. One message per POST.
+```json
+{"jsonrpc":"2.0","id":1,"method":"tools/call",
+ "params":{"name":"read_file","arguments":{"path":"src/app.py"}}}
+```
+```json
+{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"{\"path\":\"src/app.py\",…}"}]}}
+```
+`202` with no body for a notification. `GET /mcp` is `405` with `Allow: POST, DELETE`
+— there is no event stream. `DELETE /mcp` is `204`. Full reference:
+[docs/MCP.md](MCP.md).
+
+## `POST /oauth/token`
+Client credentials only, form-encoded or JSON.
+```bash
+-d grant_type=client_credentials -d client_id=cursor-agent -d client_secret=…
+```
+```json
+{"access_token":"fh_…","token_type":"Bearer","expires_in":3600,"scope":"developer"}
+```
+`400 unsupported_grant_type`, `401 invalid_client`, `404` when no clients are
+configured.
+
+## `GET /.well-known/oauth-authorization-server`
+```json
+{"issuer":"https://box.example.com","token_endpoint":"https://box.example.com/oauth/token",
+ "grant_types_supported":["client_credentials"],"scopes_supported":["developer","operator","owner","viewer"]}
+```
+
 ## `POST /tokens`
 ```json
 {}

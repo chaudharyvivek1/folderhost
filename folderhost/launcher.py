@@ -105,6 +105,11 @@ FOLDERHOST_UI=1
 # FOLDERHOST_TOKENS=alice:paste-a-token-here:developer,bob:another:operator
 # Seconds a token lives; 0 means until the server restarts.
 FOLDERHOST_TOKEN_TTL=0
+# MCP over Streamable HTTP, and OAuth client-credentials for clients that
+# would rather fetch a token than be handed one.
+FOLDERHOST_MCP=1
+# FOLDERHOST_OAUTH_CLIENTS=cursor-agent:s3cret-value:developer
+FOLDERHOST_OAUTH_TTL=3600
 # The main FOLDERHOST_TOKEN still works, as "owner".
 # Undo: /delete goes to .folderhost/trash, and overwrites keep the previous
 # version. Both are restorable through the API and the widget.
@@ -153,6 +158,8 @@ def ensure_env(path: Path = ENV_PATH, root: str | None = None,
             "FOLDERHOST_HISTORY": "1",
             "FOLDERHOST_HISTORY_KEEP": "10",
             "FOLDERHOST_TOKEN_TTL": "0",
+            "FOLDERHOST_MCP": "1",
+            "FOLDERHOST_OAUTH_TTL": "3600",
             "FOLDERHOST_LOCKS": "1",
             "FOLDERHOST_LOCK_TTL": "300",
             "FOLDERHOST_ALLOW_SPAWN": "0",

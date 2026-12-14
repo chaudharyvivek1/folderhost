@@ -312,6 +312,8 @@ the agent inside the folder.
 | `POST` | `/tokens` | who holds a credential, and how long it has left |
 | `POST` | `/revoke` | kill one token now, without a restart |
 | `POST` | `/running` | commands executing right now |
+| `POST` | `/mcp` | the same tools over MCP Streamable HTTP |
+| `POST` | `/oauth/token` | client-credentials token for MCP clients |
 | `POST` | `/read` | read a file (text or base64) |
 | `POST` | `/write` | create / overwrite / append |
 | `POST` | `/list` | walk a directory |
@@ -378,6 +380,33 @@ Two habits worth keeping:
 - Pair it with `/spawn`: start the dev server, screenshot it, and read the build
   output from `/logs`. That is a real check - the page rendered, the server
   compiled - without a browser window on the host.
+
+## MCP over HTTP
+
+The stdio bridge is for an agent on the same machine. A remote one points at
+the tunnel URL instead:
+
+```
+URL   https://your-tunnel.trycloudflare.com/mcp
+Auth  Authorization: Bearer <token>
+```
+
+Same nineteen tools, same roles, same audit log — a tool call is proxied to the
+route it names, so there is one implementation and one capability check.
+
+```bash
+# clients that fetch their own token
+FOLDERHOST_OAUTH_CLIENTS=cursor-agent:s3cret-value:developer
+FOLDERHOST_OAUTH_TTL=3600
+```
+
+```bash
+curl -sS $URL/oauth/token -d grant_type=client_credentials \
+  -d client_id=cursor-agent -d client_secret=s3cret-value
+```
+
+No event stream, no sessions, no dynamic client registration — the honest list
+is in [docs/MCP.md](docs/MCP.md), along with what each omission costs.
 
 ## Permissions and the widget
 
@@ -654,6 +683,9 @@ Everything is an environment variable (or a CLI flag for `--root`, `--token`,
 | `FOLDERHOST_TOKENS` | unset | `name:token` pairs, one per agent |
 | `FOLDERHOST_TOKEN_TTL` | `0` | seconds a token lives; `0` means until restart |
 | `FOLDERHOST_LOCKS` | `1` | enable `/lock`, `/unlock`, `/locks` |
+| `FOLDERHOST_MCP` | `1` | serve MCP over HTTP at `POST /mcp` |
+| `FOLDERHOST_OAUTH_CLIENTS` | unset | `id:secret[:role]` for `/oauth/token` |
+| `FOLDERHOST_OAUTH_TTL` | `3600` | seconds an issued OAuth token lives |
 | `FOLDERHOST_LOCK_TTL` | `300` | default lease length in seconds |
 | `FOLDERHOST_TRASH` | `1` | `/delete` moves to `.folderhost/trash` instead of unlinking |
 | `FOLDERHOST_HISTORY` | `1` | keep the previous contents of an overwritten file |
