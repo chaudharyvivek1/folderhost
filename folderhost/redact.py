@@ -125,6 +125,28 @@ SECRET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
             r"_ACCESS_TOKEN|_CLIENT_SECRET)=" + _VALUE
         ),
     ),
+    # 9. A bare provider key with no label in front of it.  These have a
+    #    fixed, distinctive shape, so the pattern is the evidence: a Stripe
+    #    key, a GitHub token, an AWS key id, a Slack token, a Google API key,
+    #    a JWT, and a PEM private key.  Rule 8 catches FOO_TOKEN=; this
+    #    catches `echo sk_live_...` and `git clone https://ghp_...@...`.
+    (
+        "provider-key",
+        re.compile(
+            r"(?<![\w-])(?P<secret>"
+            r"sk_(?:live|test)_[A-Za-z0-9]{10,}"          # Stripe
+            r"|rk_(?:live|test)_[A-Za-z0-9]{10,}"         # Stripe restricted
+            r"|gh[pousr]_[A-Za-z0-9]{20,}"                # GitHub
+            r"|github_pat_[A-Za-z0-9_]{20,}"              # GitHub fine-grained
+            r"|AKIA[0-9A-Z]{16}"                          # AWS key id
+            r"|ASIA[0-9A-Z]{16}"                          # AWS temporary
+            r"|xox[baprs]-[A-Za-z0-9-]{10,}"              # Slack
+            r"|AIza[0-9A-Za-z_\-]{30,}"                   # Google API key
+            r"|eyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}"  # JWT
+            r"|-----BEGIN [A-Z ]*PRIVATE KEY-----"        # PEM
+            r")"
+        ),
+    ),
 )
 
 

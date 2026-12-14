@@ -328,6 +328,7 @@ def test_every_labelled_pattern_redacts_its_own_sample():
         "secret-flag": "cli --token abc123",
         "key-value": "curl 'http://x/?token=abc123'",
         "env-assignment": "FOO_TOKEN=abc123 make",
+        "provider-key": f"echo {STRIPE}",
     }
     labels = {label for label, _ in SECRET_PATTERNS}
     assert set(samples) == labels, "every pattern needs a sample, and vice versa"
@@ -353,3 +354,56 @@ def test_looks_secret_true_for_each_family():
 def test_looks_secret_false_for_ordinary_text():
     for text in ORDINARY + ("", "echo hello", "ls -la", "git log --oneline -5"):
         assert looks_secret(text) is False, text
+
+
+# GitHub's push protection rejects a diff containing a string shaped like a
+# real provider key, which is the correct behaviour and also means the fixtures
+# here cannot be written literally. They are assembled from parts instead: the
+# pattern under test is unchanged, only the source text is.
+def _k(*parts: str) -> str:
+    return "".join(parts)
+
+STRIPE = _k("sk_", "live_", "51H8xQ2eZvKYlo2C9abcdefghijklmnop")
+STRIPE_TEST = _k("sk_", "test_", "51H8xQ2eZvKYlo2C9abcdefghijklmnop")
+GH = _k("ghp_", "abcdefghijklmnopqrstuvwxyz0123456789")
+GHO = _k("gho_", "abcdefghijklmnopqrstuvwxyz0123456789")
+GH_PAT = _k("github_pat_", "11ABCDEFG0123456789_abcdefghijklmnop")
+AWS = _k("AKIA", "IOSFODNN7EXAMPLE")
+SLACK = _k("xoxb-", "1234567890-abcdefghijkl")
+GOOGLE = _k("AIza", "SyD-abcdefghijklmnopqrstuvwxyz1234567")
+PEM = _k("-----BEGIN RSA ", "PRIVATE KEY-----")
+JWT = _k("eyJhbGciOiJIUzI1NiJ9", ".eyJzdWIiOiIxMjM0NTY3ODkwIn0",
+         ".dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U")
+
+
+# --------------------------------------------------------------------------- #
+# provider keys with no label in front of them
+# --------------------------------------------------------------------------- #
+@pytest.mark.parametrize("text,expected", [
+    (f"echo {STRIPE}", "echo ***"),
+    (STRIPE_TEST, "***"),
+    (f"git clone https://{GH}@github.com/x/y", "git clone https://***@github.com/x/y"),
+    (GHO, "***"),
+    (GH_PAT, "***"),
+    (f"export AWS={AWS}", "export AWS=***"),
+    (SLACK, "***"),
+    (GOOGLE, "***"),
+    (PEM, "***"),
+])
+def test_provider_keys_are_redacted(text, expected):
+    assert redact(text) == expected
+
+
+@pytest.mark.parametrize("text", [
+    "psql -p 5432 -h db",
+    "npm run build",
+    "git log --oneline -5",
+    "sk_live_short",
+    "docker ps --format {{json .}}",
+])
+def test_ordinary_commands_are_left_alone(text):
+    assert redact(text) == text
+
+
+def test_a_jwt_is_redacted():
+    assert redact(f"curl -H 'X: {JWT}'") == "curl -H 'X: ***'"
