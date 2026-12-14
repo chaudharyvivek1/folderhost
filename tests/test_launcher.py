@@ -393,11 +393,17 @@ def test_share_serves_a_clean_folder(tmp_path):
     (tmp_path / "index.html").write_text("<h1>hello from the test</h1>")
     port = 8914
     proc = subprocess.Popen(
-        [sys.executable, "-m", "http.server", str(port), "--directory", str(tmp_path)],
-        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        [sys.executable, "-m", "http.server", str(port), "--bind", "127.0.0.1",
+         "--directory", str(tmp_path)],
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE,
     )
     try:
-        assert launcher._wait_port(port, 20), "static server did not start"
+        if not launcher._wait_port(port, 25):
+            # The reason matters more than the assertion: on a CI runner the
+            # child's own message is the only clue.
+            _, err = proc.communicate(timeout=5)
+            raise AssertionError(
+                f"static server did not start: {err.decode('utf-8', 'replace')[:500]}")
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=10) as response:
             assert response.status == 200
             assert b"hello from the test" in response.read()

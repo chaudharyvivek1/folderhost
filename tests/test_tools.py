@@ -128,10 +128,18 @@ def test_a_timeout_is_reported(repo, monkeypatch):
 
 
 def test_ports_are_parsed_into_sockets():
-    text = ("State  Recv-Q Send-Q Local Address:Port Peer Address:Port\n"
-            "LISTEN 0      128    0.0.0.0:22         0.0.0.0:*\n")
-    rows = summarise_ports(text)
-    assert rows == [{"proto": "tcp", "local": "0.0.0.0:22", "process": ""}]
+    if os.name == "nt":
+        # netstat -ano -p TCP: proto, local, foreign, state, pid
+        text = ("  Proto  Local Address          Foreign Address        State           PID\n"
+                "  TCP    0.0.0.0:22             0.0.0.0:0              LISTENING       4242\n")
+        rows = summarise_ports(text)
+        assert rows == [{"proto": "tcp", "local": "0.0.0.0:22", "pid": "4242"}]
+    else:
+        # ss -ltnp: state, recv-q, send-q, local, peer, process
+        text = ("State  Recv-Q Send-Q Local Address:Port Peer Address:Port\n"
+                "LISTEN 0      128    0.0.0.0:22         0.0.0.0:*\n")
+        rows = summarise_ports(text)
+        assert rows == [{"proto": "tcp", "local": "0.0.0.0:22", "process": ""}]
 
 
 # --------------------------------------------------------------------------- #

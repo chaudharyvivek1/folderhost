@@ -306,6 +306,7 @@ def test_hub_08_the_registry_is_owner_only_on_posix(tmp_path, device):
         assert oct(path.stat().st_mode)[-3:] == "600"
 
 
+@pytest.mark.skipif(os.name == "nt", reason="icacls is the Windows path")
 def test_hub_08_no_acl_call_on_posix(tmp_path, device, monkeypatch):
     url, port = device
     called = []

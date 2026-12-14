@@ -93,8 +93,14 @@ def test_exec_timeout_kills_process(client):
 def test_exec_output_is_capped_but_keeps_both_ends(client):
     # A failing build explains itself at the end, so the cap keeps the head
     # and the tail and drops the middle, with a marker saying how much went.
-    r = client.post("/exec", json={"cmd": py(
-        "print('HEAD' + 'A'*200000 + 'TAIL')")}, headers=auth())
+    # A script file rather than -c: quoting a long expression through cmd.exe
+    # and through /bin/sh are two different problems, and neither is the point
+    # of this test.
+    client.post("/write", json={"path": "big.py",
+                                "content": "print('HEAD' + 'A'*200000 + 'TAIL')\n"},
+                headers=auth())
+    r = client.post("/exec", json={"cmd": f'"{sys.executable}" big.py'},
+                    headers=auth())
     body = r.json()
     assert body["truncated"] is True
     assert body["stdout"].startswith("HEAD")
