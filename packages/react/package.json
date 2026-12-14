@@ -1,0 +1,41 @@
+{
+  "name": "@folderhost/react",
+  "version": "1.19.0",
+  "description": "React components for the folderhost API: approvals, files, a terminal, and the whole Studio in one tag.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/folderhost.umd.cjs",
+  "module": "./src/index.js",
+  "unpkg": "./dist/folderhost.umd.js",
+  "jsdelivr": "./dist/folderhost.umd.js",
+  "exports": {
+    ".": {
+      "import": "./src/index.js",
+      "require": "./dist/folderhost.umd.cjs"
+    }
+  },
+  "files": [
+    "src",
+    "dist",
+    "README.md"
+  ],
+  "sideEffects": false,
+  "keywords": [
+    "folderhost",
+    "react",
+    "mcp",
+    "agent",
+    "remote",
+    "shell"
+  ],
+  "peerDependencies": {
+    "react": "^18.3.1"
+  },
+  "scripts": {
+    "test": "node --test test/",
+    "build": "node scripts/build-umd.mjs"
+  },
+  "dependencies": {
+    "react-dom": "^18.3.1"
+  }
+}

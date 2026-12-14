@@ -1,0 +1,26 @@
+{
+  "name": "folderhost-desktop",
+  "version": "1.19.0",
+  "description": "Your folderhost instances side by side — one window, a switcher, no browser tabs.",
+  "main": "main.js",
+  "license": "MIT",
+  "author": "Vivek Chaudhary",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --publish never"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.0.0"
+  },
+  "build": {
+    "appId": "com.folderhost.desktop",
+    "productName": "Folderhost",
+    "files": ["main.js", "preload.js", "renderer/**", "!**/node_modules/*/{CHANGELOG.md,README.md}"],
+    "directories": { "output": "release" },
+    "win": { "target": ["nsis"] },
+    "mac": { "target": ["dmg"], "category": "public.app-category.developer-tools" },
+    "linux": { "target": ["AppImage"], "category": "Development" }
+  }
+}

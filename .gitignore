@@ -25,3 +25,9 @@ box/
 .vscode/
 .DS_Store
 Thumbs.db
+
+# node packages and their build output
+node_modules/
+packages/react/dist/
+desktop/release/
+packages/react/package-lock.json

@@ -395,6 +395,21 @@ Two habits worth keeping:
   output from `/logs`. That is a real check - the page rendered, the server
   compiled - without a browser window on the host.
 
+## As a library
+
+The Studio's panels are published as React components:
+
+```bash
+npm install @folderhost/react
+```
+
+```jsx
+<FolderhostProvider url={url} token={token}><Studio /></FolderhostProvider>
+```
+
+Or one script tag from a CDN — no build step, no bundler. Source and the recipe:
+[packages/react](packages/react/README.md).
+
 ## On a VPS, in one command
 
 ```bash

@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Folderhost</title>
+<meta http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:;">
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0b0d10; color: #e6edf3; height: 100vh; display: flex; flex-direction: column;
+         font: 13px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; align-items: center; gap: 10px; padding: 8px 12px;
+           border-bottom: 1px solid rgba(255,255,255,.08); background: #101418; }
+  .mark { width: 9px; height: 9px; border-radius: 50%; background: #6ee7b7; }
+  h1 { font-size: 13px; margin: 0; font-weight: 600; }
+  .muted { color: #8b949e; }
+  button, select, input { font: inherit; color: #e6edf3; background: rgba(255,255,255,.04);
+           border: 1px solid rgba(255,255,255,.08); border-radius: 7px; padding: 5px 9px; }
+  button:hover { background: rgba(255,255,255,.09); cursor: pointer; }
+  button.primary { color: #6ee7b7; border-color: rgba(110,231,183,.35); background: rgba(110,231,183,.10); }
+  main { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: rgba(255,255,255,.08);
+         min-height: 0; }
+  .pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: #0b0d10; }
+  .pane header { background: #0b0d10; border-bottom: 1px solid rgba(255,255,255,.06); padding: 6px 10px; }
+  .pane select { flex: 1; }
+  webview, .empty { flex: 1; border: 0; background: #0b0d10; min-height: 0; }
+  .empty { display: grid; place-items: center; color: #8b949e; padding: 24px; text-align: center; }
+  dialog { background: #14181d; color: #e6edf3; border: 1px solid rgba(255,255,255,.12);
+           border-radius: 12px; padding: 18px; width: 420px; }
+  dialog::backdrop { background: rgba(0,0,0,.6); }
+  label { display: block; font-size: 11.5px; color: #8b949e; margin: 10px 0 4px; }
+  input { width: 100%; }
+  .err { color: #f87171; font-size: 12px; min-height: 16px; margin-top: 8px; }
+  .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+</style>
+</head>
+<body>
+<header>
+  <span class="mark"></span>
+  <h1>folderhost</h1><span class="muted">desktop</span>
+  <span style="flex:1"></span>
+  <span class="muted" id="count"></span>
+  <button id="add" class="primary">Add device</button>
+</header>
+
+<main>
+  <section class="pane" data-pane="0">
+    <header><select class="picker" data-pane="0"></select><button class="reload" data-pane="0">Reload</button></header>
+    <div class="empty">Pick a device on the left.</div>
+  </section>
+  <section class="pane" data-pane="1">
+    <header><select class="picker" data-pane="1"></select><button class="reload" data-pane="1">Reload</button></header>
+    <div class="empty">Pick a second device to compare.</div>
+  </section>
+</main>
+
+<dialog id="add-dialog">
+  <form method="dialog" id="add-form">
+    <strong>Add a device</strong>
+    <label for="d-name">Name</label>
+    <input id="d-name" placeholder="My PC" autocomplete="off">
+    <label for="d-url">URL</label>
+    <input id="d-url" placeholder="https://your-tunnel.trycloudflare.com" autocomplete="off">
+    <label for="d-token">Token</label>
+    <input id="d-token" type="password" autocomplete="off">
+    <div class="err" id="add-err" role="alert"></div>
+    <div class="row">
+      <button value="cancel" formnovalidate>Cancel</button>
+      <button class="primary" id="save" value="save">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+(function () {
+  "use strict";
+  const api = window.folderhostDesktop;
+  let devices = [];
+  let panes = [null, null];
+
+  const el = (id) => document.getElementById(id);
+  const node = (tag, cls, text) => {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;      // untrusted: never innerHTML
+    return n;
+  };
+
+  function renderPickers() {
+    document.querySelectorAll(".picker").forEach((select) => {
+      const index = Number(select.dataset.pane);
+      select.textContent = "";
+      const none = node("option", null, "— none —");
+      none.value = "";
+      select.appendChild(none);
+      devices.forEach((device) => {
+        const option = node("option", null, device.name);
+        option.value = device.id;
+        select.appendChild(option);
+      });
+      select.value = panes[index] || "";
+    });
+    el("count").textContent = devices.length
+      ? devices.length + " device" + (devices.length === 1 ? "" : "s") : "no devices";
+  }
+
+  async function mountPane(index) {
+    const pane = document.querySelector('.pane[data-pane="' + index + '"]');
+    const id = panes[index];
+    const existing = pane.querySelector("webview");
+    if (existing) existing.remove();
+
+    const device = devices.find((d) => d.id === id);
+    if (!device) {
+      if (!pane.querySelector(".empty")) {
+        pane.appendChild(node("div", "empty", index === 0
+          ? "Pick a device on the left." : "Pick a second device to compare."));
+      }
+      return;
+    }
+    const placeholder = pane.querySelector(".empty");
+    if (placeholder) placeholder.remove();
+
+    const view = document.createElement("webview");
+    view.setAttribute("src", device.url + "/studio");
+    view.setAttribute("partition", "persist:fh-" + device.id);
+    view.setAttribute("allowpopups", "false");
+    pane.appendChild(view);
+
+    // The Studio keeps its token in localStorage for its own origin; hand it
+    // over once per partition, so a device is asked for its token exactly once.
+    view.addEventListener("dom-ready", async () => {
+      const secret = await api.deviceSecret(device.id);
+      if (!secret) return;
+      view.executeJavaScript(
+        "try{localStorage.setItem('folderhost.token'," + JSON.stringify(secret.token) + ");" +
+        "localStorage.setItem('folderhost.workspace','default');}catch(e){}" +
+        "location.reload();", true);
+    }, { once: true });
+  }
+
+  async function refresh() {
+    const state = await api.getLayout();
+    devices = state.devices || [];
+    panes = state.panes || [null, null];
+    renderPickers();
+    mountPane(0);
+    mountPane(1);
+  }
+
+  document.querySelectorAll(".picker").forEach((select) => {
+    select.addEventListener("change", async () => {
+      const index = Number(select.dataset.pane);
+      panes[index] = select.value || null;
+      await api.setPane(index, panes[index]);
+      mountPane(index);
+    });
+  });
+
+  document.querySelectorAll(".reload").forEach((button) => {
+    button.addEventListener("click", () => mountPane(Number(button.dataset.pane)));
+  });
+
+  el("add").addEventListener("click", () => {
+    el("add-err").textContent = "";
+    el("add-form").reset();
+    el("add-dialog").showModal();
+    el("d-name").focus();
+  });
+
+  el("add-form").addEventListener("submit", async (event) => {
+    if (event.submitter && event.submitter.value === "cancel") return;
+    event.preventDefault();
+    try {
+      devices = await api.addDevice({
+        name: el("d-name").value, url: el("d-url").value, token: el("d-token").value,
+      });
+      el("add-dialog").close();
+      await refresh();
+    } catch (error) {
+      el("add-err").textContent = String(error.message || error);
+    }
+  });
+
+  refresh();
+})();
+</script>
+</body>
+</html>
