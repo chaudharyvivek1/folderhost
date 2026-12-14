@@ -97,6 +97,30 @@ def _bwrap_available() -> bool:
     return sys.platform.startswith("linux") and shutil.which("bwrap") is not None
 
 
+def _mask_app_dir(bound: list[str], app_dir: Path) -> list[str]:
+    """Hide the server's own directory from the jail.
+
+    It holds ``.env`` and therefore the token, and a command runs as the same
+    account the server does - so without this it can read its own credential,
+    call the API on loopback, and ``/spawn`` its way out of the jail it is
+    standing in.  A tmpfs on top is the only way to hide a path bwrap has
+    already bound.
+
+    Nothing is masked when the app directory *is* the bound path (hiding it
+    would hide the tool) or when it is not under a bound path at all (it is
+    already invisible).
+    """
+    for base in bound:
+        try:
+            app_dir.relative_to(base)
+        except ValueError:
+            continue
+        if app_dir == Path(base):
+            return []
+        return ["--tmpfs", str(app_dir)]
+    return []
+
+
 def build_argv(cmd: str, cwd: Path, root: Path, shell: str | None,
                sandbox: str, network: bool = True) -> tuple[list[str] | str, bool]:
     """Return (argv_or_command_string, use_shell)."""
@@ -116,6 +140,15 @@ def build_argv(cmd: str, cwd: Path, root: Path, shell: str | None,
                      "/etc", "/opt", "/run"):
             if Path(base).exists():
                 argv += ["--ro-bind", base, base]
+        # The server's own directory is masked after the bind, because it holds
+        # .env and therefore the token. A command runs as the same account the
+        # server does, so without this it can read its own credential, call the
+        # API on loopback, and /spawn its way out of the jail it is standing in.
+        # A tmpfs on top is the only way to hide a path bwrap has already bound.
+        bound = [base for base in ("/usr", "/bin", "/sbin", "/lib", "/lib32",
+                                   "/lib64", "/etc", "/opt", "/run")
+                 if Path(base).exists()]
+        argv += _mask_app_dir(bound, Path(__file__).resolve().parent.parent)
         argv += ["--bind", str(root), str(root), "--chdir", str(cwd)]
         argv += ["--setenv", "HOME", str(root), "--setenv", "TMPDIR", "/tmp"]
         argv += ["--", shell or "/bin/sh", "-lc", cmd]
