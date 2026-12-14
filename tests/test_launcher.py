@@ -175,7 +175,11 @@ def test_launcher_end_to_end_local(tmp_path):
         assert ok, detail
 
         confined, sandbox = launcher.check_confined(url, token)
-        assert sandbox == "none" and confined is False
+        # Which sandbox is available is a property of the machine, not of the
+        # code: a CI runner with bubblewrap installed reports "bwrap". What must
+        # hold is that the answer is a known one and that "confined" agrees.
+        assert sandbox in ("none", "bwrap", "sandbox-exec", "docker")
+        assert confined is (sandbox != "none")
 
         info = launcher.http_json(url, token, "/info", method="GET")
         assert info["root"] == str(box.resolve())
