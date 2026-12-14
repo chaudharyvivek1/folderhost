@@ -319,6 +319,9 @@ the agent inside the folder.
 | `GET` | `/studio` | the dashboard, as one self-contained page |
 | `POST` | `/tools` | the closed catalogue of git, port, docker and service tools |
 | `POST` | `/tool` | run one |
+| `POST` | `/jobs` | add work to a queue that survives a restart |
+| `POST` | `/jobs/claim` | take one, under a lease |
+| `POST` | `/jobs/complete` · `/jobs/fail` | finish it |
 | `POST` | `/read` | read a file (text or base64) |
 | `POST` | `/write` | create / overwrite / append |
 | `POST` | `/list` | walk a directory |
@@ -385,6 +388,21 @@ Two habits worth keeping:
 - Pair it with `/spawn`: start the dev server, screenshot it, and read the build
   output from `/logs`. That is a real check - the page rendered, the server
   compiled - without a browser window on the host.
+
+## Several agents at once
+
+A queue that survives a restart, locks that do too, and conflicts detected by
+content rather than by clock:
+
+```bash
+curl -sS $URL/jobs -H "Authorization: Bearer $TOK" -d '{"title":"build web"}'
+curl -sS $URL/jobs/claim -H "Authorization: Bearer $TOK" -d '{"lease_s":600}'
+```
+
+`POST /read` returns the file's `sha256`; send it back as `if_sha256` on a write
+and a mismatch is a `409` naming both hashes — the check that survives a copy, a
+checkout or a clock that disagrees. `FOLDERHOST_MAX_PER_AGENT=1` stops one agent
+taking every execution slot. [docs/MULTI-AGENT.md](docs/MULTI-AGENT.md).
 
 ## Developer tools
 

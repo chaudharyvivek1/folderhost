@@ -9,7 +9,7 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-VERSION = "1.14.0"
+VERSION = "1.15.0"
 
 
 class ConfigError(RuntimeError):
@@ -111,6 +111,9 @@ class Config:
     history_keep: int = 10             # versions kept per path
     locks: bool = True                 # advisory /lock leases
     lock_ttl: int = 300                # seconds a lock survives by default
+    jobs: bool = True                  # /jobs: a queue that survives a restart
+    job_lease: int = 300               # default lease on a claimed job
+    max_per_agent: int = 0             # concurrent /exec per agent; 0 = no limit
     max_list_files: int = 20_000
     max_search_files: int = 5_000
     search_budget_s: int = 15
@@ -221,6 +224,9 @@ def load_config(root: str | Path | None = None, token: str | None = None,
         history_keep=_int("FOLDERHOST_HISTORY_KEEP", 10),
         locks=_bool("FOLDERHOST_LOCKS", True),
         lock_ttl=_int("FOLDERHOST_LOCK_TTL", 300),
+        jobs=_bool("FOLDERHOST_JOBS", True),
+        job_lease=_int("FOLDERHOST_JOB_LEASE", 300),
+        max_per_agent=_int("FOLDERHOST_MAX_PER_AGENT", 0, minimum=0),
         max_list_files=_int("FOLDERHOST_MAX_LIST_FILES", 20_000),
         max_search_files=_int("FOLDERHOST_MAX_SEARCH_FILES", 5_000),
         search_budget_s=_int("FOLDERHOST_SEARCH_BUDGET_S", 15),

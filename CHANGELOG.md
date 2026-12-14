@@ -5,6 +5,24 @@ Notable changes to `folderhost`, newest first, in
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Release dates are
 not recorded in this repository, so the headings carry none.
 
+## [1.15.0] - Phase 7, several agents at once
+
+### Added
+- `POST /jobs`, `/jobs/list`, `/jobs/claim`, `/jobs/complete`, `/jobs/fail`,
+  `/jobs/release` — a queue persisted to `.folderhost/jobs.json`, with a lease
+  per claim that expires and returns the job to the queue.
+- `if_sha256` on `/write` and `/patch`; `/read` returns the file's `sha256`.
+- `FOLDERHOST_MAX_PER_AGENT` — a per-agent ceiling on concurrent `/exec`.
+- `folderhost/jobs.py`, `docs/MULTI-AGENT.md`.
+
+### Changed
+- Locks are written to `.folderhost/locks.json` and reloaded at startup, so a
+  restart no longer frees every lease.
+
+### Security
+- Conflict detection by content survives a copy, a checkout and a clock that
+  disagrees, where a timestamp does not.
+
 ## [1.14.0] - Phase 6, developer tools
 
 ### Added

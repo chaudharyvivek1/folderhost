@@ -24,7 +24,8 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
 from . import (agents, approvals, auth, executor, mcp_http, oauth,
-               processes, redact as redactor, safety, tools, workspaces)
+               jobs as jobs_module, processes, redact as redactor, safety,
+               tools, workspaces)
 from .config import VERSION, Config, ConfigError
 from .security import (
     PathEscape,
@@ -80,6 +81,35 @@ class RevokeRequest(BaseModel):
     name: str
 
 
+class JobAddRequest(BaseModel):
+    title: str
+    payload: dict = Field(default_factory=dict)
+    id: str | None = None
+
+
+class JobListRequest(BaseModel):
+    state: str | None = None
+
+
+class JobClaimRequest(BaseModel):
+    lease_s: int | None = Field(None, ge=5, le=86_400)
+
+
+class JobDoneRequest(BaseModel):
+    id: str
+    result: Any = None
+
+
+class JobFailRequest(BaseModel):
+    id: str
+    error: str = ""
+    retry: bool = True
+
+
+class JobReleaseRequest(BaseModel):
+    id: str
+
+
 class ToolRequest(BaseModel):
     name: str
     args: dict = Field(default_factory=dict)
@@ -106,9 +136,12 @@ class WriteRequest(BaseModel):
     #: Optimistic concurrency: the mtime the caller last saw.  A mismatch is a
     #: 409 instead of a silent overwrite of somebody else's work.
     if_mtime: int | None = None
-    #: The same check at nanosecond precision.  Two writes inside one second
-    #: are invisible to if_mtime; this catches them.
+    #: Nanosecond form of the same check - the one to use, because a second is
+    #: long enough for two agents to disagree inside it.
     if_mtime_ns: int | None = None
+    #: Content form: the sha256 of what you read.  Survives a copy, a checkout
+    #: and a clock that disagrees, which a timestamp does not.
+    if_sha256: str | None = None
 
 
 class PatchRequest(BaseModel):
@@ -117,6 +150,7 @@ class PatchRequest(BaseModel):
     new: str = Field("", description="What to put in its place.")
     count: int = Field(1, ge=0, description="0 replaces every occurrence.")
     if_mtime_ns: int | None = None
+    if_sha256: str | None = None
 
 
 class StatRequest(BaseModel):
@@ -294,7 +328,11 @@ def create_app(config: Config) -> FastAPI:
     trash = safety.Trash(config.root, enabled=config.trash)
     history = safety.History(config.root, enabled=config.history,
                              keep=config.history_keep)
-    locks = agents.LockTable(ttl_s=config.lock_ttl, enabled=config.locks)
+    state_dir = config.root / ".folderhost"
+    locks = agents.LockTable(ttl_s=config.lock_ttl, enabled=config.locks,
+                             path=state_dir / "locks.json")
+    queue_jobs = jobs_module.JobStore(state_dir / "jobs.json",
+                                      default_lease=config.job_lease)
     queue = approvals.ApprovalQueue(
         enabled=config.approvals,
         routes=config.approve_routes,
@@ -574,6 +612,16 @@ def create_app(config: Config) -> FastAPI:
                 )
             _bump(1)
 
+        who = agents.CURRENT_AGENT.get() or "owner"
+        if config.max_per_agent:
+            mine = sum(1 for job in inflight.values() if job["agent"] == who)
+            if mine >= config.max_per_agent:
+                raise HTTPException(
+                    429,
+                    f"{who} already has {mine} command(s) running "
+                    f"(FOLDERHOST_MAX_PER_AGENT={config.max_per_agent})",
+                )
+
         job_id = secrets.token_hex(4)
         stop = threading.Event()
         inflight[job_id] = {
@@ -661,6 +709,9 @@ def create_app(config: Config) -> FastAPI:
             "size": size,
             "mtime": int(info.st_mtime),
             "mtime_ns": int(info.st_mtime_ns),
+            # The hash of the whole file, not of this slice: it is what a
+            # later /write sends back as if_sha256 to prove it read this version.
+            "sha256": (_sha256_of(path) if size <= config.max_read else ""),
             "offset": body.offset,
             "truncated": body.offset + len(data) < size,
             "encoding": body.encoding,
@@ -684,6 +735,15 @@ def create_app(config: Config) -> FastAPI:
             locks.check(relpath(ws_root(), path), who)
         except agents.Locked as exc:
             raise HTTPException(423, str(exc)) from exc
+        if body.if_sha256 is not None:
+            current_hash = _sha256_of(path)
+            if body.if_sha256.strip().lower() != current_hash:
+                raise HTTPException(
+                    409,
+                    f"{body.path} changed since you read it: sha256 is "
+                    f"{current_hash}, you sent {body.if_sha256}. Read it again "
+                    f"before writing.",
+                )
         if body.if_mtime is not None or body.if_mtime_ns is not None:
             try:
                 stat = path.stat() if path.exists() else None
@@ -1054,6 +1114,71 @@ def create_app(config: Config) -> FastAPI:
                       for role, caps in sorted(auth.ROLE_CAPABILITIES.items())},
             "identities": book.identities(),
         }
+
+    # ------------------------------------------------------------------- jobs
+    def _who() -> str:
+        return agents.CURRENT_AGENT.get() or "owner"
+
+    @app.post("/jobs")
+    async def add_job(body: JobAddRequest,
+                      ip: str = Depends(require_token)) -> dict[str, Any]:
+        """Put work in the queue.  It survives a restart."""
+        if not config.jobs:
+            raise HTTPException(404, "the job queue is off (FOLDERHOST_JOBS=0)")
+        try:
+            job = queue_jobs.add(body.title, body.payload, body.id)
+        except jobs_module.JobError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        audit.log(ip=ip, action="job_add", id=job.id, agent=_who())
+        return {"job": job.as_dict()}
+
+    @app.post("/jobs/list")
+    async def list_jobs(body: JobListRequest,
+                        ip: str = Depends(require_token)) -> dict[str, Any]:
+        return {"jobs": [j.as_dict() for j in queue_jobs.list(body.state)],
+                "stats": queue_jobs.stats()}
+
+    @app.post("/jobs/claim")
+    async def claim_job(body: JobClaimRequest,
+                        ip: str = Depends(require_token)) -> dict[str, Any]:
+        """Take exactly one queued job, under a lease that expires."""
+        if not config.jobs:
+            raise HTTPException(404, "the job queue is off (FOLDERHOST_JOBS=0)")
+        job = queue_jobs.claim(_who(), body.lease_s)
+        if job is not None:
+            audit.log(ip=ip, action="job_claim", id=job.id, agent=_who())
+        return {"job": job.as_dict() if job else None,
+                "stats": queue_jobs.stats()}
+
+    @app.post("/jobs/complete")
+    async def complete_job(body: JobDoneRequest,
+                           ip: str = Depends(require_token)) -> dict[str, Any]:
+        try:
+            job = queue_jobs.complete(body.id, _who(), body.result)
+        except jobs_module.JobError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        audit.log(ip=ip, action="job_complete", id=job.id, agent=_who())
+        return {"job": job.as_dict()}
+
+    @app.post("/jobs/fail")
+    async def fail_job(body: JobFailRequest,
+                       ip: str = Depends(require_token)) -> dict[str, Any]:
+        try:
+            job = queue_jobs.fail(body.id, _who(), body.error, body.retry)
+        except jobs_module.JobError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        audit.log(ip=ip, action="job_fail", id=job.id, agent=_who(),
+                  retry=body.retry)
+        return {"job": job.as_dict()}
+
+    @app.post("/jobs/release")
+    async def release_job(body: JobReleaseRequest,
+                          ip: str = Depends(require_token)) -> dict[str, Any]:
+        try:
+            job = queue_jobs.release(body.id, _who())
+        except jobs_module.JobError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        return {"job": job.as_dict()}
 
     @app.post("/tools")
     async def list_tools(ip: str = Depends(require_token)) -> dict[str, Any]:
@@ -1514,6 +1639,26 @@ def create_app(config: Config) -> FastAPI:
             )
 
     return app
+
+
+def _sha256_of(path: Path) -> str:
+    """The hash of a file's bytes.
+
+    An absent file hashes as empty, which is what a zero-length file hashes as
+    - so "create this file if nobody else has" is expressible with the same
+    field, rather than needing a separate flag.
+    """
+    import hashlib
+    if not path.exists():
+        return hashlib.sha256(b"").hexdigest()
+    digest = hashlib.sha256()
+    try:
+        with open(path, "rb") as handle:
+            for chunk in iter(lambda: handle.read(1 << 20), b""):
+                digest.update(chunk)
+    except OSError:
+        return ""
+    return digest.hexdigest()
 
 
 def _entry(path: Path, is_dir: bool, root: Path) -> dict[str, Any]:
