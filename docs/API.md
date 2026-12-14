@@ -164,6 +164,24 @@ symlink can be locked without following it.
  "enabled":true,"ttl_s":300,"agent":"bob"}
 ```
 
+## `POST /audit`
+```json
+{"lines": 200, "action": "exec"}
+```
+```json
+{"entries":[{"ts":"2026-12-14T10:00:00+0530","action":"exec","ip":"203.0.113.7",
+             "agent":"alice","role":"developer","cmd":"npm test","exit_code":1}],
+ "enabled":true,"path":"D:/box/.folderhost/audit.log"}
+```
+The tail of the audit log, newest last. Owner-only: it is the record of what
+everybody did, and a command line is not something every role needs. `enabled`
+is `false` when `FOLDERHOST_AUDIT_LOG` is unset.
+
+## `GET /studio`
+No auth. The dashboard — file tree, editor, command runner, approvals,
+processes, trash and audit — as one self-contained page. It asks for the token
+itself and keeps it in `localStorage`.
+
 ## `POST /workspaces`
 ```json
 {}

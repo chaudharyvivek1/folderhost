@@ -4,7 +4,7 @@
 internet through a tunnel. This document says exactly what it protects, what it
 does not, and what the last audit found.
 
-Version audited: **1.11.0**. Test suite: **510 tests, 1 skipped** (`pytest -q`),
+Version audited: **1.12.0**. Test suite: **514 tests, 1 skipped** (`pytest -q`),
 including a dedicated attack-vector file, `tests/test_security.py`.
 
 ---

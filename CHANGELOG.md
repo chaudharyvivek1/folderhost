@@ -5,6 +5,23 @@ Notable changes to `folderhost`, newest first, in
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Release dates are
 not recorded in this repository, so the headings carry none.
 
+## [1.12.0] - Phase 4, FolderHost Studio
+
+### Added
+- `GET /studio` — the dashboard: file tree, editor with conflict handling,
+  command runner, processes, approvals, trash and audit, with a workspace
+  switcher. One self-contained page, no CDN, no build step.
+- `POST /audit` — the tail of the audit log, filterable by action, owner-only.
+- `docs/STUDIO.md` — what the dashboard does, and what it deliberately does not.
+
+### Changed
+- `/studio` joins `/ui` in the one exception to `default-src 'none'`: the page
+  needs inline script and style, and nothing else does.
+
+### Security
+- The page keeps the token in `localStorage` and never in a URL; every node is
+  built with `textContent`, so a filename cannot become markup.
+
 ## [1.11.0] - Phase 3, workspaces
 
 ### Added

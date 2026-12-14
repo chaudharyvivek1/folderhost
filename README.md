@@ -315,6 +315,8 @@ the agent inside the folder.
 | `POST` | `/mcp` | the same tools over MCP Streamable HTTP |
 | `POST` | `/oauth/token` | client-credentials token for MCP clients |
 | `POST` | `/workspaces` | what this instance serves, and what was skipped |
+| `POST` | `/audit` | the tail of the audit log (owner only) |
+| `GET` | `/studio` | the dashboard, as one self-contained page |
 | `POST` | `/read` | read a file (text or base64) |
 | `POST` | `/write` | create / overwrite / append |
 | `POST` | `/list` | walk a directory |
@@ -381,6 +383,30 @@ Two habits worth keeping:
 - Pair it with `/spawn`: start the dev server, screenshot it, and read the build
   output from `/logs`. That is a real check - the page rendered, the server
   compiled - without a browser window on the host.
+
+## The dashboard
+
+`GET /studio` is the manual half of folderhost — the part you use without an AI.
+
+Open `https://your-tunnel.trycloudflare.com/studio` in a browser, paste the
+token once, and you get:
+
+- **Files** — a tree you can expand, with sizes, and an editor beside it. Save
+  sends the version you opened, so a file changed underneath you produces a
+  `409` and a choice: reload it, or overwrite anyway.
+- **Commands** — a runner with a working directory, a timeout, stdout and stderr
+  told apart by colour, the exit code and how long it took. It is not an
+  interactive shell; there is no PTY, and the placeholder says so.
+- **Processes** — what is spawned, what is executing right now, and a Stop
+  button. Click a row for its log.
+- **Approvals** — the same gate the widget shows, with a countdown and a click.
+- **Trash** — what `/delete` removed, with Restore.
+- **Audit** — the tail of the log, filterable, owner-only.
+
+The page holds the token in `localStorage` and sends it as a bearer header; it
+never appears in a URL. It is one file with no CDN and no build step, so it
+works on a machine with no internet beyond the tunnel. Full detail, including
+what it deliberately does not do: [docs/STUDIO.md](docs/STUDIO.md).
 
 ## Several folders
 
