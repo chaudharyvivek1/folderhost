@@ -9,7 +9,7 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-VERSION = "1.8.0"
+VERSION = "1.9.0"
 
 
 class ConfigError(RuntimeError):
@@ -80,7 +80,8 @@ class Config:
     deny_cmds: tuple[str, ...] = ()     # regexes refused outright
     approval_ips: tuple[str, ...] = ()  # who may click; empty = any token holder
     ui: bool = True                    # serve the widget at /ui
-    named_tokens: tuple[str, ...] = ()  # "name:token" pairs, FOLDERHOST_TOKENS
+    named_tokens: tuple[str, ...] = ()  # "name:token[:role]" pairs, FOLDERHOST_TOKENS
+    token_ttl: int = 0                 # seconds a token lives; 0 = until restart
     trash: bool = True                 # /delete moves instead of unlinking
     history: bool = True               # keep the previous contents of a file
     history_keep: int = 10             # versions kept per path
@@ -185,6 +186,7 @@ def load_config(root: str | Path | None = None, token: str | None = None,
         approval_ips=_csv("FOLDERHOST_APPROVAL_IPS"),
         ui=_bool("FOLDERHOST_UI", True),
         named_tokens=_csv("FOLDERHOST_TOKENS"),
+        token_ttl=_int("FOLDERHOST_TOKEN_TTL", 0, minimum=0),
         trash=_bool("FOLDERHOST_TRASH", True),
         history=_bool("FOLDERHOST_HISTORY", True),
         history_keep=_int("FOLDERHOST_HISTORY_KEEP", 10),

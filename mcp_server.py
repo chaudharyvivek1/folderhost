@@ -200,6 +200,12 @@ TOOLS = [
         },
     },
     {
+        "name": "list_running",
+        "description": ("Commands executing right now. Check before starting a long "
+                        "build: two already running and the API answers 429."),
+        "inputSchema": {"type": "object", "properties": {}, "required": []},
+    },
+    {
         "name": "spawn_process",
         "description": ("Start a command that must keep running - a dev server, a watcher, "
                         "a queue worker. Returns at once with an id; output goes to a log "
@@ -262,6 +268,7 @@ ROUTES = {
     "restore_path": "/restore",
     "list_history": "/history",
     "revert_path": "/revert",
+    "list_running": "/running",
     "spawn_process": "/spawn",
     "list_processes": "/processes",
     "kill_process": "/kill",

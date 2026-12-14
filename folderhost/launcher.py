@@ -103,6 +103,8 @@ FOLDERHOST_UI=1
 # and the widget can name who did what, and so none of them can do everything.
 # Roles: viewer, developer, operator, owner. A two-part entry is a developer.
 # FOLDERHOST_TOKENS=alice:paste-a-token-here:developer,bob:another:operator
+# Seconds a token lives; 0 means until the server restarts.
+FOLDERHOST_TOKEN_TTL=0
 # The main FOLDERHOST_TOKEN still works, as "owner".
 # Undo: /delete goes to .folderhost/trash, and overwrites keep the previous
 # version. Both are restorable through the API and the widget.
@@ -150,6 +152,7 @@ def ensure_env(path: Path = ENV_PATH, root: str | None = None,
             "FOLDERHOST_TRASH": "1",
             "FOLDERHOST_HISTORY": "1",
             "FOLDERHOST_HISTORY_KEEP": "10",
+            "FOLDERHOST_TOKEN_TTL": "0",
             "FOLDERHOST_LOCKS": "1",
             "FOLDERHOST_LOCK_TTL": "300",
             "FOLDERHOST_ALLOW_SPAWN": "0",

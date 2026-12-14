@@ -20,6 +20,7 @@ gate worth anything, so it is not handed to the role that writes the code.
 from __future__ import annotations
 
 import hmac
+import time
 from dataclasses import dataclass
 
 #: Every capability the API can gate on.  A closed set, so a typo in a call
@@ -33,10 +34,10 @@ ROUTE_CAPABILITY = {
     "/write": "write", "/patch": "write", "/mkdir": "write", "/move": "write",
     "/lock": "write", "/unlock": "write", "/revert": "write",
     "/exec": "exec",
-    "/spawn": "process", "/processes": "process", "/kill": "process",
+    "/running": "process", "/spawn": "process", "/processes": "process", "/kill": "process",
     "/logs": "process",
     "/delete": "delete", "/restore": "delete", "/purge": "delete",
-    "/decide": "approve",
+    "/decide": "approve", "/revoke": "approve", "/tokens": "read",
 }
 
 CAPABILITIES = frozenset({"read", "write", "exec", "process", "delete", "approve"})
@@ -66,12 +67,35 @@ class PermissionDenied(Exception):
     """Raised when an identity lacks the capability an action needs."""
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, eq=False)
 class Identity:
     """A resolved caller: a name, a role, and the capabilities that follow."""
 
     name: str
     role: str
+    issued_at: float = 0.0
+    expires_at: float | None = None
+
+    @property
+    def expires_in(self) -> int | None:
+        """Seconds left, or None when the token never expires."""
+        if self.expires_at is None:
+            return None
+        return max(0, int(round(self.expires_at - time.time())))
+
+    @property
+    def expired(self) -> bool:
+        return self.expires_at is not None and time.time() >= self.expires_at
+
+    # Two identities are the same principal when the name and the role match;
+    # the timestamps are bookkeeping, not identity.
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, Identity):
+            return NotImplemented
+        return (self.name, self.role) == (other.name, other.role)
+
+    def __hash__(self) -> int:
+        return hash((self.name, self.role))
 
     @property
     def capabilities(self) -> frozenset[str]:
@@ -93,6 +117,9 @@ class Identity:
             "name": self.name,
             "role": self.role,
             "capabilities": sorted(self.capabilities),
+            "issued_at": self.issued_at,
+            "expires_at": self.expires_at,
+            "expires_in_s": self.expires_in,
         }
 
 
@@ -130,7 +157,13 @@ class TokenBook:
     ``named`` holds the ``FOLDERHOST_TOKENS`` entries, already split on commas.
     """
 
-    def __init__(self, default_token: str | None = None, named=()) -> None:
+    def __init__(self, default_token: str | None = None, named=(),
+                 ttl_s: int | None = None) -> None:
+        #: Every token is issued when the server starts.  With a ttl, a leaked
+        #: token stops working on its own - the cheapest revocation there is.
+        self.issued_at = time.time()
+        self.ttl_s = int(ttl_s) if ttl_s else None
+        self._revoked: set[str] = set()
         # name -> (token, role), which also makes "last entry for a name wins"
         # fall out of assignment.  Duplicates are a config mistake, but the
         # later line is the one someone edited most recently, so it wins.
@@ -164,8 +197,39 @@ class TokenBook:
         found: Identity | None = None
         for token, name, role in self._entries:
             if hmac.compare_digest(token.encode("utf-8"), candidate):
-                found = Identity(name=name, role=role)
+                found = Identity(
+                    name=name,
+                    role=role,
+                    issued_at=self.issued_at,
+                    expires_at=(self.issued_at + self.ttl_s) if self.ttl_s else None,
+                )
+        if found is None:
+            return None
+        if found.name in self._revoked or found.expired:
+            return None
         return found
+
+    def revoke(self, name: str) -> bool:
+        """Revoke a named token immediately, without a restart.
+
+        The entry stays in the book; ``resolve`` refuses it from now on.  That
+        is deliberate - re-adding the same name would otherwise resurrect a
+        credential somebody meant to kill.
+        """
+        if not any(n == name for _, n, _ in self._entries):
+            return False
+        self._revoked.add(name)
+        return True
+
+    def restore(self, name: str) -> bool:
+        if name not in self._revoked:
+            return False
+        self._revoked.discard(name)
+        return True
+
+    @property
+    def revoked(self) -> list[str]:
+        return sorted(self._revoked)
 
     def identities(self) -> list[dict]:
         """Every identity as a dict.  Tokens are never included."""

@@ -5,6 +5,31 @@ Notable changes to `folderhost`, newest first, in
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Release dates are
 not recorded in this repository, so the headings carry none.
 
+## [1.9.0] - Phase 1 of the audit
+
+### Added
+- `FOLDERHOST_TOKEN_TTL` — a lifetime for every token; an expired one is refused
+  until the server restarts.
+- `POST /revoke {"name"}` — kill one token immediately, leaving the others
+  working. No restart, no new tunnel URL, no interrupted build.
+- `POST /tokens` — names, roles, capabilities and time left. Never a token.
+- `POST /running` — `/exec` calls executing right now, which `/processes` never
+  showed because it only tracks spawns.
+- `folderhost/redact.py` — bearer tokens, password and API-key flags,
+  credential-bearing URLs and `*_TOKEN=` assignments are replaced with `***`.
+
+### Changed
+- `.folderhost-tmp`, the executor's `TMPDIR`, is now in `PROTECTED_DIRS`. It was
+  the one internal directory the file API served.
+- An `/exec` whose client disconnects is cancelled, releasing its concurrency
+  slot instead of holding it for the whole timeout.
+- CI runs on `ubuntu-latest`, `windows-latest` and `macos-latest`, with
+  bubblewrap installed on Ubuntu so the sandbox canary stops skipping.
+
+### Security
+- The audit log redacts secrets before writing. It outlives the session, and it
+  was recording `curl -H "Authorization: Bearer …"` verbatim.
+
 ## [1.8.0] - unreleased
 
 The security-hardening release: roles, a refusal to self-approve, and defaults

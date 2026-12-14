@@ -309,6 +309,9 @@ the agent inside the folder.
 | `POST` | `/purge` | the only route that really destroys |
 | `POST` | `/history` | the versions `/write` and `/patch` replaced |
 | `POST` | `/revert` | go back to one of them |
+| `POST` | `/tokens` | who holds a credential, and how long it has left |
+| `POST` | `/revoke` | kill one token now, without a restart |
+| `POST` | `/running` | commands executing right now |
 | `POST` | `/read` | read a file (text or base64) |
 | `POST` | `/write` | create / overwrite / append |
 | `POST` | `/list` | walk a directory |
@@ -480,6 +483,13 @@ logged as `scope_denied`.
 The audit log carries both `agent` and `role`; the approvals list and
 `/processes` show the agent.
 
+**Tokens expire, and can be killed.** `FOLDERHOST_TOKEN_TTL=3600` gives every
+token an hour; after that it is refused until the server restarts with a fresh
+one. For a single agent you want gone *now*, `POST /revoke {"name": "alice"}`
+kills that token and leaves every other one working - no restart, no new URL,
+no interrupted build. `POST /tokens` lists what exists, its role and how long
+it has left; it never returns a token.
+
 **Advisory locks.** A short lease on a path, so two agents do not build the same
 tree at once:
 
@@ -642,6 +652,7 @@ Everything is an environment variable (or a CLI flag for `--root`, `--token`,
 | `FOLDERHOST_APPROVAL_IPS` | unset | who may click; empty means any token holder |
 | `FOLDERHOST_UI` | `1` | serve the widget at `/ui` |
 | `FOLDERHOST_TOKENS` | unset | `name:token` pairs, one per agent |
+| `FOLDERHOST_TOKEN_TTL` | `0` | seconds a token lives; `0` means until restart |
 | `FOLDERHOST_LOCKS` | `1` | enable `/lock`, `/unlock`, `/locks` |
 | `FOLDERHOST_LOCK_TTL` | `300` | default lease length in seconds |
 | `FOLDERHOST_TRASH` | `1` | `/delete` moves to `.folderhost/trash` instead of unlinking |

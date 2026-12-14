@@ -164,6 +164,44 @@ symlink can be locked without following it.
  "enabled":true,"ttl_s":300,"agent":"bob"}
 ```
 
+## `POST /tokens`
+```json
+{}
+```
+```json
+{"identities":[{"name":"alice","role":"developer",
+                "capabilities":["exec","process","read","write"],
+                "issued_at":1765000000.0,"expires_at":1765003600.0,
+                "expires_in_s":3540}],
+ "revoked":[],"ttl_s":3600,"expires_in_s":3540}
+```
+Names, roles and capabilities only — a token never leaves the server.
+
+## `POST /revoke`
+```json
+{"name": "alice"}
+```
+```json
+{"name":"alice","revoked":true,"revoked_now":["alice"]}
+```
+Kills one token immediately, without a restart. Every other token keeps working.
+`404` for a name that does not exist; repeating a revoke is a no-op that still
+answers `200`.
+
+## `POST /running`
+```json
+{}
+```
+```json
+{"running":[{"id":"a1b2c3d4","cmd":"npm run build","cwd":"web","agent":"alice",
+             "started_at":1765000000.0,"timeout_s":300,"ip":"203.0.113.7",
+             "age_s":42.1}],
+ "max_concurrency":2}
+```
+`/processes` lists spawns; this lists `/exec` calls that are executing right
+now. A caller that disconnects has its command cancelled, so the slot is not
+held by a request nobody is waiting for.
+
 ## `POST /read`
 ```json
 {"path": "src/app.py", "offset": 0, "max_bytes": 65536, "encoding": "utf-8"}

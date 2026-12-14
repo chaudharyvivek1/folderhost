@@ -5,8 +5,8 @@ Proposed evolution from single-folder REST host to optional multi-device remote 
 ## Phases
 
 - [ ] [Phase 0: Baseline audit](PHASE-00.md) — Read-only
-- [ ] [Phase 1: Security hardening](PHASE-01.md) — 1.7.0
-- [ ] [Phase 2: Universal AI integration](PHASE-02.md) — 1.8.0
+- [x] [Phase 1: Security hardening](PHASE-01.md) — shipped as **1.8.0 + 1.9.0**
+- [ ] [Phase 2: Universal AI integration](PHASE-02.md) — next
 - [ ] [Phase 3: Workspace and target management](PHASE-03.md) — 1.9.0
 - [ ] [Phase 4: FolderHost Studio](PHASE-04.md) — 2.0.0
 - [ ] [Phase 5: FolderHost Hub](PHASE-05.md) — 2.1.0
@@ -14,6 +14,18 @@ Proposed evolution from single-folder REST host to optional multi-device remote 
 - [ ] [Phase 7: Multi-agent collaboration](PHASE-07.md) — 2.3.0
 - [ ] [Phase 8: Reliability and performance](PHASE-08.md) — 2.4.0
 - [ ] [Phase 9: Production platform](PHASE-09.md) — 3.0.0
+
+## Version numbering
+
+The pack proposed Phase 1 as 1.7.0. The repository had already shipped 1.7.0
+(undo) and 1.8.0 (capability roles) by the time Phase 1 was executed, so Phase 1
+landed across **1.8.0 and 1.9.0** and the repository's numbering is what the
+`CHANGELOG.md` follows. Phases 2 onwards are not yet assigned a version.
+
+Phase 1 status, from `docs/AUDIT-1.8.0.md` §6: token expiry and revocation,
+protected scratch directory, audit redaction, `/exec` cancellation and a
+three-platform CI matrix are **done**. Windows process isolation is **not** —
+it needs a decision about how folderhost is installed, not a patch.
 
 ## Global gates
 Preserve v1 and standalone mode; deny unauthorized access; separate human approval from agent identity; verify Windows/Linux compatibility; do not merge unverified changes. Start with Phase 0 only.

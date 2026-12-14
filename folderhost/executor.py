@@ -33,6 +33,7 @@ class ExecResult:
     duration_ms: int
     timed_out: bool
     truncated: bool
+    cancelled: bool
     command: str
     cwd: str
     sandbox: str
@@ -124,7 +125,14 @@ def build_argv(cmd: str, cwd: Path, root: Path, shell: str | None,
 
 def run(cmd: str, cwd: Path, root: Path, timeout: int, max_output: int,
         shell: str | None = None, sandbox: str = "none",
-        env_extra: dict[str, str] | None = None, network: bool = True) -> ExecResult:
+        env_extra: dict[str, str] | None = None, network: bool = True,
+        stop_event=None) -> ExecResult:
+    """Run a command.  ``stop_event`` lets a caller give up on it.
+
+    The API sets it when the client disconnects: without it, an abandoned
+    request keeps its concurrency slot - and its process tree - until the
+    timeout, which is long enough to take the whole API away from everybody.
+    """
     if not cmd or not cmd.strip():
         raise ValueError("cmd must not be empty")
 
@@ -134,11 +142,13 @@ def run(cmd: str, cwd: Path, root: Path, timeout: int, max_output: int,
 
     started = time.monotonic()
     if os.name == "nt":
-        result = _run_windows(argv, cwd, env, timeout, max_output, use_shell)
+        result = _run_windows(argv, cwd, env, timeout, max_output, use_shell,
+                              stop_event)
     else:
-        result = _run_posix(argv, cwd, env, timeout, max_output, use_shell)
+        result = _run_posix(argv, cwd, env, timeout, max_output, use_shell,
+                            stop_event)
 
-    exit_code, out, err, timed_out, truncated = result
+    exit_code, out, err, timed_out, truncated, cancelled = result
     return ExecResult(
         exit_code=exit_code,
         stdout=out,
@@ -146,6 +156,7 @@ def run(cmd: str, cwd: Path, root: Path, timeout: int, max_output: int,
         duration_ms=int((time.monotonic() - started) * 1000),
         timed_out=timed_out,
         truncated=truncated,
+        cancelled=cancelled,
         command=cmd,
         cwd=str(cwd),
         sandbox=sandbox,
@@ -227,7 +238,7 @@ def _clip(data: bytes, limit: int) -> tuple[str, bool]:
 
 
 def _run_posix(argv, cwd: Path, env: dict[str, str], timeout: int,
-               max_output: int, use_shell: bool):
+               max_output: int, use_shell: bool, stop_event=None):
     proc = subprocess.Popen(
         argv,
         shell=use_shell,
@@ -247,6 +258,7 @@ def _run_posix(argv, cwd: Path, env: dict[str, str], timeout: int,
 
     caps = {"stdout": _Capture(max_output), "stderr": _Capture(max_output)}
     timed_out = False
+    cancelled = False
     exited = False
     open_streams = 2
     deadline = time.monotonic() + timeout
@@ -258,6 +270,10 @@ def _run_posix(argv, cwd: Path, env: dict[str, str], timeout: int,
             # Main process is done; children may still hold the pipes open.
             exited = True
             hard_deadline = min(deadline, now + 2.0)
+        if stop_event is not None and stop_event.is_set() and not exited:
+            cancelled = True
+            _kill(proc)
+            break
         if now >= hard_deadline:
             if not exited:
                 timed_out = True
@@ -311,11 +327,12 @@ def _run_posix(argv, cwd: Path, env: dict[str, str], timeout: int,
         caps["stderr"].text(),
         timed_out,
         caps["stdout"].truncated or caps["stderr"].truncated,
+        cancelled,
     )
 
 
 def _run_windows(argv, cwd: Path, env: dict[str, str], timeout: int,
-                 max_output: int, use_shell: bool):
+                 max_output: int, use_shell: bool, stop_event=None):
     flags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
     proc = subprocess.Popen(
         argv,
@@ -328,24 +345,34 @@ def _run_windows(argv, cwd: Path, env: dict[str, str], timeout: int,
         creationflags=flags,
     )
     timed_out = False
+    cancelled = False
+    # Poll rather than block in communicate(): a cancelled request must be
+    # able to kill the tree promptly, and communicate() cannot be interrupted.
+    deadline = time.monotonic() + timeout
+    while True:
+        if stop_event is not None and stop_event.is_set():
+            cancelled = True
+            _kill(proc)
+            break
+        if proc.poll() is not None:
+            break
+        if time.monotonic() >= deadline:
+            timed_out = True
+            _kill(proc)
+            break
+        time.sleep(0.1)
     try:
-        out, err = proc.communicate(timeout=timeout)
+        # Bounded on purpose.  A grandchild that inherited the pipes - a dev
+        # server started with `start /b`, a watcher - keeps them open after the
+        # shell dies, and an unbounded communicate() here would hang for ever.
+        out, err = proc.communicate(timeout=5)
     except subprocess.TimeoutExpired:
-        timed_out = True
-        _kill(proc)
-        try:
-            # Bounded on purpose.  A grandchild that inherited the pipes - a
-            # dev server started with `start /b`, a watcher - keeps them open
-            # after the shell dies, and an unbounded communicate() here would
-            # hang the request for ever.
-            out, err = proc.communicate(timeout=5)
-        except subprocess.TimeoutExpired:
-            for stream in (proc.stdout, proc.stderr):
-                try:
-                    stream.close()
-                except (OSError, ValueError, AttributeError):
-                    pass
-            out, err = b"", b""
+        for stream in (proc.stdout, proc.stderr):
+            try:
+                stream.close()
+            except (OSError, ValueError, AttributeError):
+                pass
+        out, err = b"", b""
     out_text, cut_out = _clip(out, max_output)
     err_text, cut_err = _clip(err, max_output)
     return (
@@ -354,4 +381,5 @@ def _run_windows(argv, cwd: Path, env: dict[str, str], timeout: int,
         err_text,
         timed_out,
         cut_out or cut_err,
+        cancelled,
     )

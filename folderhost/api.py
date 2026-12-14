@@ -8,6 +8,7 @@ import fnmatch
 import json
 import os
 import platform
+import secrets
 import shutil
 import sys
 import threading
@@ -19,7 +20,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
-from . import agents, approvals, auth, executor, processes, safety
+from . import agents, approvals, auth, executor, processes, redact as redactor, safety
 from .config import VERSION, Config
 from .security import (
     PathEscape,
@@ -69,6 +70,10 @@ class LogsRequest(BaseModel):
 class DecideRequest(BaseModel):
     id: str
     allow: bool
+
+
+class RevokeRequest(BaseModel):
+    name: str
 
 
 class ReadRequest(BaseModel):
@@ -183,6 +188,11 @@ class Audit:
             return
         agent = agents.CURRENT_AGENT.get()
         record = {"ts": time.strftime("%Y-%m-%dT%H:%M:%S%z"), **fields}
+        # A command line is the one field that routinely carries a secret -
+        # a bearer token, a database password, a URL with credentials.  The
+        # audit log outlives the session, so redact before it is written.
+        if isinstance(record.get("cmd"), str):
+            record["cmd"] = redactor.redact(record["cmd"])
         if agent:
             record.setdefault("agent", agent)
         line = json.dumps(record, ensure_ascii=False)
@@ -239,7 +249,8 @@ def create_app(config: Config) -> FastAPI:
         ttl_s=config.spawn_ttl,
         log_bytes=config.spawn_log_bytes,
     )
-    book = auth.TokenBook(config.token, config.named_tokens)
+    book = auth.TokenBook(config.token, config.named_tokens,
+                          ttl_s=config.token_ttl or None)
     trash = safety.Trash(config.root, enabled=config.trash)
     history = safety.History(config.root, enabled=config.history,
                              keep=config.history_keep)
@@ -258,6 +269,8 @@ def create_app(config: Config) -> FastAPI:
     # Exact concurrency accounting (a Semaphore cannot be inspected reliably).
     running = 0
     running_lock = asyncio.Lock()
+    # What is executing right now, so a stuck command can be seen - and stopped.
+    inflight: dict[str, dict[str, Any]] = {}
 
     app = FastAPI(
         title="folderhost",
@@ -484,6 +497,26 @@ def create_app(config: Config) -> FastAPI:
                 )
             _bump(1)
 
+        job_id = secrets.token_hex(4)
+        stop = threading.Event()
+        inflight[job_id] = {
+            "id": job_id, "cmd": body.cmd[:200], "cwd": relpath(config.root, cwd),
+            "agent": agents.CURRENT_AGENT.get() or "owner",
+            "started_at": time.time(), "timeout_s": timeout, "ip": ip,
+        }
+
+        async def watch_disconnect() -> None:
+            """Stop the command when the caller gives up on it."""
+            try:
+                while True:
+                    await asyncio.sleep(0.4)
+                    if await request.is_disconnected():
+                        stop.set()
+                        return
+            except asyncio.CancelledError:
+                return
+
+        watcher = asyncio.create_task(watch_disconnect())
         try:
             try:
                 result = await asyncio.to_thread(
@@ -497,12 +530,15 @@ def create_app(config: Config) -> FastAPI:
                     sandbox=config.sandbox_resolved,
                     env_extra=body.env,
                     network=config.sandbox_net,
+                    stop_event=stop,
                 )
             except RuntimeError as exc:
                 raise HTTPException(500, str(exc)) from exc
             except ValueError as exc:
                 raise HTTPException(400, str(exc)) from exc
         finally:
+            watcher.cancel()
+            inflight.pop(job_id, None)
             async with running_lock:
                 _bump(-1)
 
@@ -518,6 +554,7 @@ def create_app(config: Config) -> FastAPI:
             "duration_ms": result.duration_ms,
             "timed_out": result.timed_out,
             "truncated": result.truncated,
+            "cancelled": result.cancelled,
             "cwd": relpath(config.root, cwd),
             "sandbox": result.sandbox,
         })
@@ -933,6 +970,22 @@ def create_app(config: Config) -> FastAPI:
             "identities": book.identities(),
         }
 
+    @app.post("/tokens")
+    async def list_tokens(ip: str = Depends(require_token)) -> dict[str, Any]:
+        """Who holds a credential, what it may do, and how long it has left."""
+        return {"identities": book.identities(), "revoked": book.revoked,
+                "ttl_s": book.ttl_s,
+                "expires_in_s": (int(round(book.issued_at + book.ttl_s - time.time()))
+                                 if book.ttl_s else None)}
+
+    @app.post("/revoke")
+    async def revoke(body: RevokeRequest, ip: str = Depends(require_token)) -> dict[str, Any]:
+        """Kill one token now, without a restart and without touching the rest."""
+        if not book.revoke(body.name):
+            raise HTTPException(404, f"no such identity: {body.name}")
+        audit.log(ip=ip, action="revoke", name=body.name)
+        return {"name": body.name, "revoked": True, "revoked_now": book.revoked}
+
     @app.post("/decide")
     async def decide(body: DecideRequest, request: Request,
                      ip: str = Depends(require_token)) -> dict[str, Any]:
@@ -1159,6 +1212,14 @@ def create_app(config: Config) -> FastAPI:
         audit.log(ip=ip, action="spawn", id=item.id, pid=item.pid,
                   cmd=body.cmd[:300], cwd=relpath(config.root, cwd))
         return item.as_dict()
+
+    @app.post("/running")
+    async def list_running(ip: str = Depends(require_token)) -> dict[str, Any]:
+        """Commands executing right now.  /processes only knows about spawns."""
+        now = time.time()
+        return {"running": [{**job, "age_s": round(now - job["started_at"], 1)}
+                            for job in inflight.values()],
+                "max_concurrency": config.max_concurrency}
 
     @app.post("/processes")
     async def list_processes(ip: str = Depends(require_token)) -> dict[str, Any]:

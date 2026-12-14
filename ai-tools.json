@@ -401,6 +401,17 @@
           ]
         }
       }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "list_running",
+        "description": "Commands executing right now. Use it before starting a long build: if two are already running, the API answers 429 to everything else.",
+        "parameters": {
+          "type": "object",
+          "properties": {}
+        }
+      }
     }
   ]
 }
