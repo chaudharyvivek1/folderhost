@@ -7,6 +7,10 @@
 #
 #   sudo bash vps-setup.sh --domain fh.example.com
 #
+# Reach it on the VPS's own IP, from your address only, with the firewall done:
+#
+#   sudo bash vps-setup.sh --public --allow-ip auto --firewall
+#
 # What it does, in order, and it is safe to run twice:
 #   1. installs git, python3, venv, bubblewrap (the jail for commands)
 #   2. creates the unprivileged account 'fhagent' - never an administrator
@@ -27,6 +31,9 @@ LOGDIR=/var/log/folderhost
 DOMAIN=""
 ASSUME_YES=0
 DRY=0
+PUBLIC=0
+ALLOW_IP=""
+FIREWALL=0
 
 say()  { printf '  %s\n' "$*"; }
 step() { printf '\n== %s\n' "$*"; }
@@ -34,16 +41,20 @@ warn() { printf '  ! %s\n' "$*" >&2; }
 die()  { printf '\nfolderhost: %s\n' "$*" >&2; exit 1; }
 run()  { if [ "$DRY" = 1 ]; then printf '  would run: %s\n' "$*"; else "$@"; fi; }
 
-for arg in "$@"; do
-  case "$arg" in
-    --domain)  shift; DOMAIN="${1:-}" ;;
-    --domain=*) DOMAIN="${arg#*=}" ;;
-    --yes|-y)  ASSUME_YES=1 ;;
-    --dry-run) DRY=1 ;;
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --domain)     DOMAIN="${2:-}"; shift 2 ;;
+    --domain=*)   DOMAIN="${1#*=}"; shift ;;
+    --allow-ip)   ALLOW_IP="${2:-}"; shift 2 ;;
+    --allow-ip=*) ALLOW_IP="${1#*=}"; shift ;;
+    --public)     PUBLIC=1; shift ;;
+    --firewall)   FIREWALL=1; shift ;;
+    --yes|-y)     ASSUME_YES=1; shift ;;
+    --dry-run)    DRY=1; shift ;;
     --help|-h)
-      sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'
+      sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'
       exit 0 ;;
-    *) die "unknown option: $arg (try --help)" ;;
+    *) die "unknown option: $1 (try --help)" ;;
   esac
 done
 
@@ -93,6 +104,9 @@ run chmod 700 "$BOX"
 step "folderhost"
 if [ -d "$APP/.git" ]; then
   say "updating $APP"
+  # the tree is owned by $ACCOUNT, and git refuses to work in a repo owned by
+  # another user unless it is told this one is safe
+  run git config --global --add safe.directory "$APP"
   run git -C "$APP" pull --ff-only
 else
   say "cloning into $APP"
@@ -110,6 +124,7 @@ say "installed: $("$APP/venv/bin/python" -c 'import fastapi; print("fastapi", fa
 
 # -------------------------------------------------------------------- 4. env
 step "configuration"
+if [ "$PUBLIC" = 1 ]; then BIND_HOST=0.0.0.0; else BIND_HOST=127.0.0.1; fi
 if [ -f "$APP/.env" ]; then
   say ".env exists, leaving it alone"
 elif [ "$DRY" = 1 ]; then
@@ -122,7 +137,7 @@ else
 FOLDERHOST_ROOT=$BOX
 FOLDERHOST_TOKEN=$TOKEN
 FOLDERHOST_PORT=8787
-FOLDERHOST_HOST=127.0.0.1
+FOLDERHOST_HOST=$BIND_HOST
 FOLDERHOST_PROFILE=shared
 FOLDERHOST_APPROVALS=1
 FOLDERHOST_APPROVE_ROUTES=spawn,delete,tool,oauth
@@ -133,9 +148,49 @@ FOLDERHOST_MAX_CONCURRENCY=2
 ENV
   say "wrote .env (mode 600) with a fresh token"
 fi
+# --- reconcile the settings people get wrong, on every run --------------
+if [ "$DRY" = 0 ]; then
+  sed -i "/^FOLDERHOST_HOST=/d" "$APP/.env"
+  echo "FOLDERHOST_HOST=$BIND_HOST" >> "$APP/.env"
+fi
+say "bind address: $BIND_HOST"
+
+if [ -n "$ALLOW_IP" ]; then
+  if [ "$ALLOW_IP" = "auto" ]; then
+    ALLOW_IP=$(printf '%s' "${SSH_CLIENT:-}" | awk '{print $1}')
+    [ -n "$ALLOW_IP" ] || ALLOW_IP=$(printf '%s' "${SSH_CONNECTION:-}" | awk '{print $1}')
+  fi
+  if printf '%s' "$ALLOW_IP" | grep -Eq '^[0-9]{1,3}(\.[0-9]{1,3}){3}$'; then
+    if [ "$DRY" = 0 ]; then
+      sed -i "/^FOLDERHOST_ALLOW_IPS=/d" "$APP/.env"
+      echo "FOLDERHOST_ALLOW_IPS=$ALLOW_IP" >> "$APP/.env"
+    fi
+    say "only $ALLOW_IP may reach the API"
+  else
+    warn "could not work out your IP ('$ALLOW_IP'); leaving FOLDERHOST_ALLOW_IPS unset"
+    ALLOW_IP=""
+  fi
+fi
+
 run chown -R "$ACCOUNT:$ACCOUNT" "$APP"
 run chmod 600 "$APP/.env"
 say "the token is in $APP/.env - read it with: sudo grep TOKEN $APP/.env"
+
+if [ "$FIREWALL" = 1 ]; then
+  step "firewall"
+  if ! command -v ufw >/dev/null 2>&1; then
+    run env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ufw
+  fi
+  run ufw allow 22/tcp
+  if [ -n "$ALLOW_IP" ]; then
+    run ufw allow from "$ALLOW_IP" to any port 8787 proto tcp
+    say "8787 open to $ALLOW_IP only"
+  else
+    warn "no allow-ip given: 8787 stays closed to the internet"
+  fi
+  run ufw --force enable
+  run ufw status numbered
+fi
 
 # --------------------------------------------------------------- 5. service
 step "systemd"
@@ -171,6 +226,7 @@ WantedBy=multi-user.target
 UNIT
 run systemctl daemon-reload
 run systemctl enable folderhost
+run systemctl reset-failed folderhost
 run systemctl restart folderhost
 say "installed, enabled and started"
 
@@ -191,6 +247,7 @@ if [ "$ok" = 0 ]; then
   exit 1
 fi
 
+PUBLIC_IP=$(curl -fsS -m 4 https://api.ipify.org 2>/dev/null || echo "<this-vps-ip>")
 TOKEN=$(grep '^FOLDERHOST_TOKEN=' "$APP/.env" | cut -d= -f2-)
 INFO=$(curl -fsS -m 5 -X POST http://127.0.0.1:8787/info \
         -H "Authorization: Bearer $TOKEN" -d '{}' 2>/dev/null || echo '{}')
@@ -239,6 +296,10 @@ cat <<DONE
 
   That prints a public https URL - a quick tunnel, which changes on every
   restart. For a stable one, see docs/PRODUCTION.md.
+
+  Reachable at:
+    http://127.0.0.1:8787        (this machine)
+    http://$PUBLIC_IP:8787   (public, if --public and the firewall allow it)
 
   Before you trust it with anything:
     1. POST /info must say elevated: false
