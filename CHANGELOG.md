@@ -5,6 +5,22 @@ Notable changes to `folderhost`, newest first, in
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Release dates are
 not recorded in this repository, so the headings carry none.
 
+## [1.17.0] - Phase 9, production
+
+### Added
+- `deploy/install.sh` and `deploy/install-windows.ps1` — venv, dependencies, a
+  `.env` with a fresh token, and a warning when the shell is elevated.
+- `clients/python/folderhost_client.py` — a standard-library client for the whole
+  API.
+- `FOLDERHOST_PLUGINS` — extra tools declared in JSON, with the same fixed-argv
+  discipline and the same approval gate.
+- `/info` reports `elevated` and an `isolation_note`.
+- `docs/PRODUCTION.md` — install, the account boundary, updates, teams, plugins,
+  the SDK and a pre-production checklist.
+
+### Changed
+- The roadmap's Phase 9 is complete; `SECURITY.md` §22 is the final assessment.
+
 ## [1.16.0] - Phase 8, reliability
 
 ### Added

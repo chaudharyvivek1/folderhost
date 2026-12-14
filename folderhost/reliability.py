@@ -111,6 +111,26 @@ class ProcessJournal:
         return found
 
 
+def is_elevated() -> bool:
+    """Whether this process can do everything on the machine.
+
+    ``root`` on POSIX, or an administrator token on Windows.  It matters
+    because every protection in the API sits above a shell that inherits this:
+    if the answer is True, a command run through /exec can change anything the
+    operating system allows, and no role, lock or approval changes that.
+    """
+    if os.name == "nt":
+        try:
+            import ctypes
+            return bool(ctypes.windll.shell32.IsUserAnAdmin())  # type: ignore[attr-defined]
+        except Exception:  # noqa: BLE001 - not being able to tell is not a failure
+            return False
+    try:
+        return os.geteuid() == 0  # type: ignore[attr-defined]
+    except AttributeError:
+        return False
+
+
 def pid_alive(pid: int) -> bool:
     """Whether a pid exists, without assuming it is the same process."""
     if pid <= 0:
