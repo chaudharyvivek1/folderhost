@@ -38,7 +38,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
-VERSION = "1.15.0"
+VERSION = "1.16.0"
 
 #: How long a health answer is trusted before the device is asked again.
 HEALTH_TTL = 5.0

@@ -5,6 +5,21 @@ Notable changes to `folderhost`, newest first, in
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Release dates are
 not recorded in this repository, so the headings carry none.
 
+## [1.16.0] - Phase 8, reliability
+
+### Added
+- `/orphans` — spawns journalled to `.folderhost/processes.json`, reported after
+  a restart with whether the pid is still alive. Nothing is killed automatically.
+- `/backup`, `/backups`, `/backup/delete` — a tar.gz of the workspace, pruned to
+  `FOLDERHOST_BACKUP_KEEP`.
+- `/quota` and `FOLDERHOST_MIN_FREE_MB` — writes and spawns refuse with `507`
+  below the floor.
+- `folderhost/reliability.py`, `docs/RELIABILITY.md`.
+
+### Changed
+- Resumable uploads documented as `/write` with `append` plus `/stat`, rather
+  than a second endpoint that would do the same thing.
+
 ## [1.15.0] - Phase 7, several agents at once
 
 ### Added
