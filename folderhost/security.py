@@ -19,10 +19,12 @@ import os
 from pathlib import Path
 
 #: Directories the API refuses to serve, even though they sit inside the jail.
-#: ``.folderhost`` holds the audit log and the handover notes that carry the
-#: token, so a caller that already has the token should still not be able to
-#: pull the copy on disk back out through ``/read``.
-PROTECTED_DIRS = frozenset({".folderhost"})
+#: ``.folderhost`` holds the audit log, the trash, the history and the handover
+#: notes that carry the token.  ``.folderhost-tmp`` is the executor's scratch
+#: directory - ``TMPDIR``/``TMP``/``TEMP`` for every command - so it can hold
+#: anything a build dropped there.  A caller that already has the token should
+#: still not be able to pull either back out through ``/read``.
+PROTECTED_DIRS = frozenset({".folderhost", ".folderhost-tmp"})
 
 
 class PathEscape(ValueError):

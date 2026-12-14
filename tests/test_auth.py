@@ -257,18 +257,22 @@ def test_identities_never_leak_a_token():
 def test_identities_lists_every_name_with_its_role():
     parsed = book(f"bob:{BOB}:operator", f"alice:{ALICE}:viewer",
                   default_token=OWNER)
-    assert parsed.identities() == [
-        {"name": "alice", "role": "viewer", "capabilities": ["read"]},
-        {"name": "bob", "role": "operator",
-         "capabilities": ["delete", "exec", "process", "read", "write"]},
-        {"name": "owner", "role": "owner",
-         "capabilities": sorted(CAPABILITIES)},
+    listed = parsed.identities()
+    assert [(i["name"], i["role"]) for i in listed] == [
+        ("alice", "viewer"), ("bob", "operator"), ("owner", "owner")]
+    assert [i["capabilities"] for i in listed] == [
+        ["read"],
+        ["delete", "exec", "process", "read", "write"],
+        sorted(CAPABILITIES),
     ]
+    # expiry bookkeeping rides along, but never the token itself
+    assert all("expires_in_s" in i for i in listed)
 
 
-def test_as_dict_has_exactly_three_keys():
+def test_as_dict_shape():
     entry = Identity(name="alice", role="developer").as_dict()
-    assert set(entry) == {"name", "role", "capabilities"}
+    assert set(entry) == {"name", "role", "capabilities", "issued_at",
+                          "expires_at", "expires_in_s"}
     assert entry["name"] == "alice"
     assert entry["role"] == "developer"
 
