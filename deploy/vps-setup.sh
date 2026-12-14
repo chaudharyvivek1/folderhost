@@ -125,8 +125,21 @@ say "installed: $("$APP/venv/bin/python" -c 'import fastapi; print("fastapi", fa
 # -------------------------------------------------------------------- 4. env
 step "configuration"
 if [ "$PUBLIC" = 1 ]; then BIND_HOST=0.0.0.0; else BIND_HOST=127.0.0.1; fi
+# An existing .env is kept, except for a token that would not start the server:
+# "leaving it alone" must not preserve a broken one.
+if [ -f "$APP/.env" ] && [ "$DRY" = 0 ]; then
+  CURRENT=$(grep '^FOLDERHOST_TOKEN=' "$APP/.env" 2>/dev/null | cut -d= -f2- || true)
+  if [ "${#CURRENT}" -lt 12 ]; then
+    say ".env has no usable token - replacing it"
+    TOKEN=$( "$PY" -c 'import secrets; print(secrets.token_urlsafe(32))' )
+    sed -i "/^FOLDERHOST_TOKEN=/d" "$APP/.env"
+    printf 'FOLDERHOST_TOKEN=%s\n' "$TOKEN" >> "$APP/.env"
+    say "wrote a new token"
+  fi
+fi
+
 if [ -f "$APP/.env" ]; then
-  say ".env exists, leaving it alone"
+  say ".env exists, keeping its settings"
 elif [ "$DRY" = 1 ]; then
   say "would write .env: root $BOX, approvals on, a disk floor, a fresh token"
 else
