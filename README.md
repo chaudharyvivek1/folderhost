@@ -325,6 +325,9 @@ the agent inside the folder.
 | `POST` | `/orphans` | what was running before a crash, and what still is |
 | `POST` | `/backup` · `/backups` | a tar.gz of the workspace |
 | `POST` | `/quota` | free disk against the floor |
+| `POST` | `/uploads` | start a resumable upload |
+| `POST` | `/uploads/chunk` | send one chunk |
+| `POST` | `/uploads/finish` | verify and place it |
 | `POST` | `/read` | read a file (text or base64) |
 | `POST` | `/write` | create / overwrite / append |
 | `POST` | `/list` | walk a directory |
@@ -414,7 +417,7 @@ says what was running and whether the pid is still alive, and kills nothing,
 because a reused pid is not an identity.
 
 `FOLDERHOST_MIN_FREE_MB=500` refuses writes and spawns with `507` before the disk
-fills. `POST /backup` takes a tar.gz of the workspace, skipping `.git`,
+fills. `scripts/loadtest.py` measures it: [docs/LOAD-TEST.md](docs/LOAD-TEST.md). `POST /backup` takes a tar.gz of the workspace, skipping `.git`,
 `node_modules` and `.folderhost`. Resumable uploads are `/write` with `append`
 plus `/stat` to see how far you got. [docs/RELIABILITY.md](docs/RELIABILITY.md).
 
@@ -489,6 +492,8 @@ The page holds the token in `localStorage` and sends it as a bearer header; it
 never appears in a URL. It is one file with no CDN and no build step, so it
 works on a machine with no internet beyond the tunnel. Full detail, including
 what it deliberately does not do: [docs/STUDIO.md](docs/STUDIO.md).
+
+The build plan and its phase briefs live in [docs/roadmap/README.md](docs/roadmap/README.md).
 
 ## Several folders
 
@@ -829,6 +834,14 @@ Everything is an environment variable (or a CLI flag for `--root`, `--token`,
 | `FOLDERHOST_JOB_LEASE` | `300` | default lease on a claimed job |
 | `FOLDERHOST_MAX_PER_AGENT` | `0` | concurrent `/exec` per agent; `0` means no limit |
 | `FOLDERHOST_MIN_FREE_MB` | `0` | refuse writes and spawns below this much free disk |
+| `FOLDERHOST_PROFILE` | `personal` | `personal`, `shared` or `hardened` — see docs/PRODUCTION.md |
+| `FOLDERHOST_ALLOW_ELEVATED` | `0` | personal profile: allow running as root/Administrator |
+| `FOLDERHOST_UPLOADS` | `1` | resumable uploads at `/uploads` |
+| `FOLDERHOST_UPLOAD_TTL` | `86400` | seconds an abandoned upload survives |
+| `FOLDERHOST_OAUTH_REDIRECT_URIS` | unset | PKCE clients; enables `/oauth/authorize` |
+| `FOLDERHOST_OAUTH_CODE_TTL` | `60` | seconds an authorisation code lives |
+| `FOLDERHOST_MCP_CALL_TIMEOUT` | `120` | seconds an MCP tool call may take |
+| `FOLDERHOST_MCP_CANCEL_TTL` | `300` | how long a cancelled request id is remembered |
 | `FOLDERHOST_BACKUP_KEEP` | `5` | backups kept per workspace |
 | `FOLDERHOST_PLUGINS` | unset | JSON file declaring extra tools |
 | `FOLDERHOST_PUBLIC_URL` | unset | the issuer advertised in the OAuth metadata |

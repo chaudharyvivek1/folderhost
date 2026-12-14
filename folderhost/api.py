@@ -24,8 +24,9 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
 from . import (agents, approvals, auth, executor, mcp_http, oauth,
-               jobs as jobs_module, processes, redact as redactor,
-               reliability, safety, tools, workspaces)
+               jobs as jobs_module, mcp_auth, processes, profiles,
+               redact as redactor, reliability, safety, tools, uploads,
+               workspaces)
 from .config import VERSION, Config, ConfigError
 from .security import (
     PathEscape,
@@ -89,10 +90,28 @@ class JobAddRequest(BaseModel):
     title: str
     payload: dict = Field(default_factory=dict)
     id: str | None = None
+    owner: str | None = Field(None, description="Only this identity may claim it.")
 
 
 class JobListRequest(BaseModel):
     state: str | None = None
+    owner: str | None = None
+
+
+class UploadBeginRequest(BaseModel):
+    path: str
+    size: int | None = Field(None, ge=0)
+    sha256: str | None = None
+
+
+class UploadChunkRequest(BaseModel):
+    upload_id: str
+    offset: int = Field(0, ge=0)
+    data: str = Field(..., description="base64 of this chunk.")
+
+
+class UploadRef(BaseModel):
+    upload_id: str
 
 
 class JobClaimRequest(BaseModel):
@@ -328,7 +347,23 @@ def create_app(config: Config) -> FastAPI:
     issuer = oauth.OAuthIssuer(config.oauth_clients, ttl_s=config.oauth_ttl,
                                enabled=bool(config.oauth_clients))
     mcp = mcp_http.McpHttp(base_url=f"http://127.0.0.1:{config.port}",
-                           version=VERSION)
+                           version=VERSION,
+                           call_timeout_s=config.mcp_call_timeout,
+                           cancel_ttl_s=config.mcp_cancel_ttl)
+
+    async def ask_a_human(summary: str) -> bool:
+        """PKCE consent goes through the same gate as everything else."""
+        try:
+            await queue.gate("oauth", summary, "127.0.0.1")
+            return True
+        except approvals.Denied:
+            return False
+
+    auth_server = mcp_auth.AuthorizationServer(
+        issuer, request_approval=ask_a_human,
+        redirect_uris=config.oauth_redirect_uris,
+        enabled=bool(config.oauth_clients and config.oauth_redirect_uris),
+        code_ttl_s=config.oauth_code_ttl)
     trash = safety.Trash(config.root, enabled=config.trash)
     history = safety.History(config.root, enabled=config.history,
                              keep=config.history_keep)
@@ -597,6 +632,10 @@ def create_app(config: Config) -> FastAPI:
             "sandbox": config.sandbox_resolved,
             # The one production signal that overrides every other control.
             "elevated": reliability.is_elevated(),
+            "profile": profiles.describe(
+                config.profile,
+                profiles.current_probe(sandbox=config.sandbox_resolved),
+                dict(os.environ)),
             "isolation_note": ("running with administrator rights: a command "
                                "through /exec can change anything on this machine"
                                if reliability.is_elevated() else
@@ -1103,6 +1142,10 @@ def create_app(config: Config) -> FastAPI:
             "sandbox": config.sandbox_resolved,
             # The one production signal that overrides every other control.
             "elevated": reliability.is_elevated(),
+            "profile": profiles.describe(
+                config.profile,
+                profiles.current_probe(sandbox=config.sandbox_resolved),
+                dict(os.environ)),
             "isolation_note": ("running with administrator rights: a command "
                                "through /exec can change anything on this machine"
                                if reliability.is_elevated() else
@@ -1146,6 +1189,86 @@ def create_app(config: Config) -> FastAPI:
                       for role, caps in sorted(auth.ROLE_CAPABILITIES.items())},
             "identities": book.identities(),
         }
+
+    # --------------------------------------------------------------- uploads
+    def _upload_error(exc) -> HTTPException:
+        code = getattr(exc, "code", "request")
+        status = {"unknown": 404, "offset": 409, "size": 409, "hash": 409,
+                  "state": 409}.get(code, 400)
+        return HTTPException(status, str(exc))
+
+    @app.post("/uploads")
+    async def upload_begin(body: UploadBeginRequest,
+                           ip: str = Depends(require_token)) -> dict[str, Any]:
+        """Start a resumable upload. The destination is written once, at finish."""
+        if not config.uploads:
+            raise HTTPException(404, "uploads are off (FOLDERHOST_UPLOADS=0)")
+        try:
+            guard.check()
+        except reliability.ReliabilityError as exc:
+            raise HTTPException(507, str(exc)) from exc
+        try:
+            return uploads.begin(ws_root(), body.path, size=body.size,
+                                 sha256=body.sha256, agent=_who())
+        except uploads.UploadError as exc:
+            raise _upload_error(exc) from exc
+
+    @app.post("/uploads/chunk")
+    async def upload_chunk(body: UploadChunkRequest,
+                           ip: str = Depends(require_token)) -> dict[str, Any]:
+        try:
+            data = base64.b64decode(body.data, validate=True)
+        except (ValueError, TypeError) as exc:
+            raise HTTPException(400, f"data is not base64: {exc}") from exc
+        if len(data) > config.max_file_write:
+            raise HTTPException(
+                413, f"chunk is {len(data)} bytes, over "
+                     f"FOLDERHOST_MAX_FILE_WRITE ({config.max_file_write})")
+        try:
+            return uploads.chunk(ws_root(), body.upload_id, body.offset, data)
+        except uploads.UploadError as exc:
+            raise _upload_error(exc) from exc
+
+    @app.post("/uploads/stat")
+    async def upload_stat(body: UploadRef,
+                          ip: str = Depends(require_token)) -> dict[str, Any]:
+        try:
+            return uploads.stat(ws_root(), body.upload_id)
+        except uploads.UploadError as exc:
+            raise _upload_error(exc) from exc
+
+    @app.post("/uploads/finish")
+    async def upload_finish(body: UploadRef,
+                            ip: str = Depends(require_token)) -> dict[str, Any]:
+        try:
+            guard.check()
+        except reliability.ReliabilityError as exc:
+            raise HTTPException(507, str(exc)) from exc
+        info = uploads.stat(ws_root(), body.upload_id) if config.uploads else {}
+        who = _who()
+        try:
+            locks.check(str(info.get("path") or ""), who)
+        except agents.Locked as exc:
+            raise HTTPException(423, str(exc)) from exc
+        try:
+            result = uploads.finish(ws_root(), body.upload_id)
+        except uploads.UploadError as exc:
+            raise _upload_error(exc) from exc
+        audit.log(ip=ip, action="upload", path=result.get("path"),
+                  bytes=result.get("bytes"), agent=who)
+        return result
+
+    @app.post("/uploads/abort")
+    async def upload_abort(body: UploadRef,
+                           ip: str = Depends(require_token)) -> dict[str, Any]:
+        try:
+            return uploads.abort(ws_root(), body.upload_id)
+        except uploads.UploadError as exc:
+            raise _upload_error(exc) from exc
+
+    @app.post("/uploads/pending")
+    async def upload_pending(ip: str = Depends(require_token)) -> dict[str, Any]:
+        return {"uploads": uploads.list_pending(ws_root())}
 
     # ----------------------------------------------------------- reliability
     @app.post("/orphans")
@@ -1193,7 +1316,8 @@ def create_app(config: Config) -> FastAPI:
         if not config.jobs:
             raise HTTPException(404, "the job queue is off (FOLDERHOST_JOBS=0)")
         try:
-            job = queue_jobs.add(body.title, body.payload, body.id)
+            job = queue_jobs.add(body.title, body.payload, body.id,
+                                 body.owner)
         except jobs_module.JobError as exc:
             raise HTTPException(400, str(exc)) from exc
         audit.log(ip=ip, action="job_add", id=job.id, agent=_who())
@@ -1202,7 +1326,8 @@ def create_app(config: Config) -> FastAPI:
     @app.post("/jobs/list")
     async def list_jobs(body: JobListRequest,
                         ip: str = Depends(require_token)) -> dict[str, Any]:
-        return {"jobs": [j.as_dict() for j in queue_jobs.list(body.state)],
+        return {"jobs": [j.as_dict() for j in queue_jobs.list(body.state,
+                                                               body.owner)],
                 "stats": queue_jobs.stats()}
 
     @app.post("/jobs/claim")
@@ -1352,7 +1477,11 @@ def create_app(config: Config) -> FastAPI:
                 None, mcp_http.INVALID_REQUEST, "batch requests are not supported"),
                 status_code=400)
         try:
-            result = await asyncio.to_thread(mcp.handle, body, token)
+            result = await mcp.ahandle(
+                body, token,
+                is_cancelled=request.is_disconnected,
+                capabilities=spaces.effective_capabilities(
+                    request.state.identity.role, request.state.workspace))
         except mcp_http.McpError as exc:
             return JSONResponse(mcp_http.McpHttp.error(body.get("id"), exc.code,
                                                        exc.message))
@@ -1372,6 +1501,22 @@ def create_app(config: Config) -> FastAPI:
         return JSONResponse({}, status_code=204)
 
     # ------------------------------------------------------------------ OAuth
+    @app.get("/oauth/authorize")
+    async def oauth_authorize(request: Request):
+        """The consent step for clients that cannot use client credentials."""
+        if not auth_server.enabled:
+            raise HTTPException(404, "the authorization-code flow is off "
+                                     "(FOLDERHOST_OAUTH_CLIENTS and "
+                                     "FOLDERHOST_OAUTH_REDIRECT_URIS)")
+        try:
+            url = await auth_server.authorize(dict(request.query_params))
+        except mcp_auth.AuthorizationError as exc:
+            target = auth_server.error_redirect(dict(request.query_params), exc.error)
+            if target:
+                return RedirectResponse(target, status_code=302)
+            return JSONResponse(exc.as_dict(), status_code=exc.status_code)
+        return RedirectResponse(url, status_code=302)
+
     @app.post("/oauth/token")
     async def oauth_token(request: Request) -> JSONResponse:
         """Client credentials only.  No consent screen, no refresh token."""
@@ -1392,9 +1537,30 @@ def create_app(config: Config) -> FastAPI:
             fields = {}
         if not isinstance(fields, dict):
             fields = {}
-        if (fields.get("grant_type") or "") != "client_credentials":
+        grant = fields.get("grant_type") or ""
+        if grant == "authorization_code":
+            if not auth_server.enabled:
+                return JSONResponse({"error": "unsupported_grant_type",
+                                     "error_description": "the authorization-code "
+                                                          "flow is off"}, status_code=400)
+            try:
+                issued = auth_server.exchange(
+                    str(fields.get("code") or ""),
+                    str(fields.get("code_verifier") or ""),
+                    str(fields.get("redirect_uri") or ""),
+                    str(fields.get("client_id") or ""))
+            except mcp_auth.AuthorizationError as exc:
+                audit.log(ip=client_ip(request), action="oauth_code_denied",
+                          error=exc.error)
+                return JSONResponse(exc.as_dict(), status_code=exc.status_code,
+                                    headers={"Cache-Control": "no-store"})
+            audit.log(ip=client_ip(request), action="oauth_code_issued",
+                      client=fields.get("client_id"))
+            return JSONResponse(issued, headers={"Cache-Control": "no-store"})
+        if grant != "client_credentials":
             return JSONResponse({"error": "unsupported_grant_type",
-                                 "error_description": "only client_credentials"},
+                                 "error_description": "client_credentials or "
+                                                      "authorization_code"},
                                 status_code=400)
         issued = issuer.issue(str(fields.get("client_id") or ""),
                               str(fields.get("client_secret") or ""))
@@ -1410,7 +1576,7 @@ def create_app(config: Config) -> FastAPI:
     @app.get("/.well-known/oauth-authorization-server")
     async def oauth_metadata(request: Request) -> dict[str, Any]:
         base = config.public_url or str(request.base_url).rstrip("/")
-        return issuer.metadata(base)
+        return issuer.metadata(base, authorization_code=auth_server.enabled)
 
     @app.post("/tokens")
     async def list_tokens(ip: str = Depends(require_token)) -> dict[str, Any]:

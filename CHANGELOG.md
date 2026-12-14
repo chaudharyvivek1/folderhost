@@ -5,6 +5,39 @@ Notable changes to `folderhost`, newest first, in
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Release dates are
 not recorded in this repository, so the headings carry none.
 
+## [1.19.0] - Phases 12 to 15
+
+### Added
+- **MCP conformance:** protocol version negotiation (`2024-11-05`, `2025-03-26`,
+  `2025-06-18`), authorization-code + PKCE at `/oauth/authorize`, cancellation
+  propagation (a client that disconnects stops the wait; `notifications/cancelled`
+  is honoured), and permission-filtered `tools/list` and `tools/call`.
+- **Resumable uploads:** `/uploads`, `/uploads/chunk`, `/uploads/stat`,
+  `/uploads/finish`, `/uploads/abort`, `/uploads/pending`. A chunk whose offset
+  disagrees is `409` naming both; a size or hash mismatch leaves the destination
+  untouched; the file appears once, by `os.replace`.
+- **Deployment profiles:** `personal`, `shared` and `hardened`, with a startup
+  refusal listing every unmet requirement, and installers that ask before
+  creating an account or changing an ACL.
+- **Per-job ownership:** a job may be scoped to an identity; only that identity
+  may claim, complete, fail or release it.
+- `scripts/check_docs.py` and a `docs` CI job — routes, settings, tool tables,
+  versions and doc links must agree with the code, or the build fails.
+- `scripts/loadtest.py` and `docs/LOAD-TEST.md` — a measured run, not a claim.
+
+### Changed
+- `/info` carries `profile`, describing what isolation is actually in force.
+- `oauth` joins the default approval routes: a PKCE consent is a human decision.
+- `FOLDERHOST_OAUTH_CODE_TTL`, `FOLDERHOST_OAUTH_REDIRECT_URIS`,
+  `FOLDERHOST_MCP_CALL_TIMEOUT`, `FOLDERHOST_MCP_CANCEL_TTL`,
+  `FOLDERHOST_PROFILE`, `FOLDERHOST_ALLOW_ELEVATED`, `FOLDERHOST_UPLOADS`,
+  `FOLDERHOST_UPLOAD_TTL`.
+
+### Fixed
+- `mcp_server.py` announced version 1.7.0 to every MCP client.
+- `SECURITY.md` claimed to audit 1.12.0; `docs/API.md` showed 1.7.0 in its
+  `/info` example. The new checker exists so this cannot happen again.
+
 ## [1.18.0] - Phase 11, hub hardening
 
 ### Added

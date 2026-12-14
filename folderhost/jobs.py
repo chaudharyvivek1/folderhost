@@ -14,6 +14,10 @@ Deliberately small:
   next time anybody touches the store — no sweeper thread, no timer to leak.
 * **Attempts are counted.** A job that keeps failing is visible as such instead
   of cycling for ever.
+* **A job can belong to somebody.** An owner is optional, and an unowned job
+  behaves exactly as it always has - open to the first agent that asks.  Set an
+  owner and only that identity may claim the job or close it out, which is what
+  you want for work addressed to a named agent rather than to the pool.
 """
 
 from __future__ import annotations
@@ -42,6 +46,28 @@ class JobError(ValueError):
     pass
 
 
+#: Longest owner identity kept.  A name, not a paragraph.
+MAX_OWNER = 100
+
+
+def _clean_owner(owner: str | None) -> str:
+    """Normalise an owner: stripped, capped, and ``""`` for "nobody"."""
+    return (str(owner).strip()[:MAX_OWNER] if owner else "")
+
+
+def _check_owner(job: "Job", agent: str) -> None:
+    """Refuse a close-out by anybody but the owner, naming the owner.
+
+    An unowned job passes, which is the behaviour every caller had before
+    owners existed.
+    """
+    if job.owned_by_other(agent or ""):
+        raise JobError(
+            f"job {job.id} belongs to {job.owner}; "
+            f"{agent or 'nobody'} may not touch it"
+        )
+
+
 @dataclass
 class Job:
     id: str
@@ -56,6 +82,10 @@ class Job:
     finished_at: float = 0.0
     result: Any = None
     error: str = ""
+    #: The identity this job belongs to, or ``""`` for open work.  Assigned when
+    #: the job is added and never changed: an owner is a promise about who may
+    #: touch the job, not a record of who happened to pick it up.
+    owner: str = ""
 
     # ------------------------------------------------------------------ shape
     @property
@@ -68,6 +98,15 @@ class Job:
     def expired(self) -> bool:
         return self.state == CLAIMED and self.lease_left <= 0
 
+    @property
+    def open_to_all(self) -> bool:
+        """True for work nobody owns - the queue as it behaved before owners."""
+        return not self.owner
+
+    def owned_by_other(self, agent: str) -> bool:
+        """True when this job belongs to somebody other than ``agent``."""
+        return bool(self.owner) and self.owner != (agent or "")
+
     def as_dict(self) -> dict:
         return {
             "id": self.id,
@@ -79,6 +118,7 @@ class Job:
             "claimed_by": self.claimed_by,
             "lease_left_s": self.lease_left,
             "attempts": self.attempts,
+            "owner": self.owner,
             "finished_at": self.finished_at,
             "result": self.result,
             "error": self.error,
@@ -156,11 +196,19 @@ class JobStore:
             raise JobError(f"unknown job: {job_id}")
         return job
 
-    def list(self, state: str | None = None) -> list[Job]:
+    def list(self, state: str | None = None,
+             owner: str | None = None) -> list[Job]:
+        """Jobs, oldest first.
+
+        ``state`` filters on the lifecycle state.  ``owner`` filters on the
+        identity the job belongs to; pass ``owner=""`` for the unowned jobs
+        only, or leave it as ``None`` for every job regardless of owner.
+        """
         with self._lock:
             self._reap()
             jobs = [j for j in self._jobs.values()
-                    if state is None or j.state == state]
+                    if (state is None or j.state == state)
+                    and (owner is None or j.owner == owner)]
             return sorted(jobs, key=lambda j: j.created_at)
 
     def stats(self) -> dict:
@@ -173,7 +221,12 @@ class JobStore:
 
     # ------------------------------------------------------------------ write
     def add(self, title: str, payload: dict | None = None,
-            job_id: str | None = None) -> Job:
+            job_id: str | None = None, owner: str | None = None) -> Job:
+        """Put a job in the queue.
+
+        ``owner`` names the identity the job belongs to.  Left out or empty,
+        the job is open to any agent - exactly the pre-Phase-14 behaviour.
+        """
         title = (title or "").strip()
         if not title:
             raise JobError("a job needs a title")
@@ -182,18 +235,25 @@ class JobStore:
             ident = (job_id or "").strip() or secrets.token_hex(4)
             if ident in self._jobs:
                 raise JobError(f"a job with id {ident} already exists")
-            job = Job(id=ident, title=title[:200], payload=payload or {})
+            job = Job(id=ident, title=title[:200], payload=payload or {},
+                      owner=_clean_owner(owner))
             self._jobs[job.id] = job
             self._trim()
             self._save()
             return job
 
     def claim(self, agent: str, lease_s: int | None = None) -> Job | None:
+        """Take the oldest queued job this agent is allowed to take.
+
+        A job owned by somebody else is skipped, not failed: one agent asking
+        for work must not be stopped by another agent's queue.
+        """
         lease = max(5, int(lease_s or self.default_lease))
+        agent = agent or ""
         with self._lock:
             self._reap()
             for job in sorted(self._jobs.values(), key=lambda j: j.created_at):
-                if job.state == QUEUED:
+                if job.state == QUEUED and not job.owned_by_other(agent):
                     job.state = CLAIMED
                     job.claimed_by = agent
                     job.claimed_at = time.time()
@@ -206,6 +266,7 @@ class JobStore:
     def complete(self, job_id: str, agent: str, result: Any = None) -> Job:
         with self._lock:
             job = self.get(job_id)
+            _check_owner(job, agent)
             if job.state == DONE:
                 return job
             if job.state == CLAIMED and job.claimed_by and job.claimed_by != agent:
@@ -222,6 +283,7 @@ class JobStore:
              retry: bool = True) -> Job:
         with self._lock:
             job = self.get(job_id)
+            _check_owner(job, agent)
             if job.state == CLAIMED and job.claimed_by and job.claimed_by != agent:
                 raise JobError(f"job {job_id} is leased to {job.claimed_by}")
             job.error = (error or "")[:2000]
@@ -240,6 +302,7 @@ class JobStore:
         """Hand a claimed job back without recording a failure."""
         with self._lock:
             job = self.get(job_id)
+            _check_owner(job, agent)
             if job.state == CLAIMED and job.claimed_by and job.claimed_by != agent:
                 raise JobError(f"job {job_id} is leased to {job.claimed_by}")
             if job.state == CLAIMED:

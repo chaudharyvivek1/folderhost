@@ -65,7 +65,7 @@ def handle(msg: dict) -> dict | None:
         return _ok(msg_id, {
             "protocolVersion": PROTOCOL_VERSION,
             "capabilities": {"tools": {}},
-            "serverInfo": {"name": "folderhost", "version": "1.7.0"},
+            "serverInfo": {"name": "folderhost", "version": "1.19.0"},
         })
     if method in ("notifications/initialized", "initialized"):
         return None

@@ -13,9 +13,9 @@ curl -sS $URL/jobs/complete -H "Authorization: Bearer $TOK" -d '{"id":"…","res
 
 | Route | Does |
 |---|---|
-| `POST /jobs` | add work: a title, a payload, optionally your own id |
-| `POST /jobs/list` | everything, with counts per state |
-| `POST /jobs/claim` | take exactly one queued job, under a lease |
+| `POST /jobs` | add work: a title, a payload, optionally your own id and an `owner` |
+| `POST /jobs/list` | everything, with counts per state; filter by `state` and `owner` |
+| `POST /jobs/claim` | take exactly one queued job you may take, under a lease |
 | `POST /jobs/complete` | finish it, with a result |
 | `POST /jobs/fail` | record the error; `retry: true` puts it back |
 | `POST /jobs/release` | hand it back without recording a failure |
@@ -73,13 +73,82 @@ time, however many slots `FOLDERHOST_MAX_CONCURRENCY` offers. The refusal is
 
 `0`, the default, keeps the old behaviour: first come, first served.
 
+## 5. A job can belong to somebody
+
+Until Phase 14 every job was pool work: whoever asked first got it. That is
+right for "build the web bundle" and wrong for "review the file Alice just
+wrote" — a job addressed to one agent had no way of saying so, and the wrong
+agent could claim it, or complete it out from under the right one.
+
+```bash
+# addressed work: only alice may take it or close it out
+curl -sS $URL/jobs -H "Authorization: Bearer $TOK" \
+  -d '{"title":"review app.py","owner":"alice","payload":{"path":"app.py"}}'
+
+# alice is the only one who gets it back; bob's claim skips it
+curl -sS $URL/jobs/claim -H "Authorization: Bearer $ALICE" -d '{"lease_s":600}'
+```
+
+Three rules, and they are the whole feature:
+
+* **An owner is assigned when the job is added** and never changes. It is a
+  promise about who may touch the job, not a note about who picked it up.
+* **`claim` skips somebody else's work.** It is a skip, not a refusal: bob
+  asking for work gets the next job that is his or nobody's, and an empty
+  answer means there is nothing for him — never that alice's queue is blocking
+  him.
+* **`complete`, `fail` and `release` raise for anybody but the owner**, and the
+  message names the owner rather than saying "forbidden".
+
+```json
+{"detail": "job 9be9dc64 belongs to alice; bob may not touch it"}
+```
+
+A lease that runs out still returns the job to the queue, but it returns it to
+**the owner**: alice crashing mid-review costs you a wait, not the job.
+
+### Unchanged: a job with no owner
+
+Leave `owner` out and nothing is different from Phase 7. The job is open to the
+first agent that asks, anybody holding the lease can complete or fail it, and
+`"owner": ""` in the JSON is the way to spot pool work. Existing queues,
+clients and tests keep working — an owner is opt-in.
+
+### Seeing whose work is whose
+
+```bash
+curl -sS $URL/jobs/list -H "Authorization: Bearer $TOK" -d '{"state":"queued"}'
+curl -sS $URL/jobs/list -H "Authorization: Bearer $ALICE" -d '{"owner":"alice"}'
+curl -sS $URL/jobs/list -H "Authorization: Bearer $TOK" -d '{"owner":""}'
+```
+
+`owner` filters exactly; `"owner": ""` is the pool, and leaving it out lists
+everything. `state` and `owner` combine. Every job in the response carries its
+`owner`, so a dashboard can group by it without a second call.
+
+### What ownership is not
+
+It is **not** a permission system. Any token holder can still add a job with any
+owner, including somebody else's — the queue is a shared clipboard, not a
+authority. What it buys you is that work addressed to an agent stays with that
+agent; it does not stop a caller from lying about who the work is for. If you
+need that, give each agent its own workspace, or a token whose role cannot
+write to the queue at all.
+
 ## What this still does not do
 
 - **No push.** Nothing is delivered to an agent that is not asking; `/jobs/claim`
-  is a pull.
+  is a pull. An owned job waits for its owner to ask, which is the point, and
+  also the cost.
 - **No priorities, no dependencies.** A queue with a `depends_on` field is a
   workflow engine, and this is not one.
 - **No fairness between agents.** Claims are oldest-first; a fast agent will take
-  more work than a slow one. `MAX_PER_AGENT` bounds the damage, not the ratio.
+  more pool work than a slow one. `MAX_PER_AGENT` bounds the damage, not the
+  ratio, and ownership only helps the work you addressed to somebody.
+- **An owner is not enforced at add time.** Any caller can name any owner. See
+  "What ownership is not" above.
+- **No reassignment.** A job whose owner has left the team has to be failed and
+  added again; there is no `owner` update route, deliberately — it would be a
+  way to take somebody else's work.
 - **`/spawn` is still default-workspace only.** A process is not yet a workspace
   citizen; that limitation is unchanged from Phase 3.
