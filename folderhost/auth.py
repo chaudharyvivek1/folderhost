@@ -31,6 +31,8 @@ ROUTE_CAPABILITY = {
     "/read": "read", "/list": "read", "/search": "read", "/stat": "read",
     "/info": "read", "/locks": "read", "/trash": "read", "/history": "read",
     "/approvals": "read", "/workspaces": "read", "/audit": "approve", "/tools": "read", "/tool": "read",
+    "/jobs": "exec", "/jobs/claim": "exec", "/jobs/complete": "exec",
+    "/jobs/fail": "exec", "/jobs/release": "exec", "/jobs/list": "read",
     "/write": "write", "/patch": "write", "/mkdir": "write", "/move": "write",
     "/lock": "write", "/unlock": "write", "/revert": "write",
     "/exec": "exec",

@@ -15,6 +15,9 @@ identity of the request in flight, and the locks.
 from __future__ import annotations
 
 import contextvars
+import json
+import os
+from pathlib import Path
 import threading
 import time
 from dataclasses import dataclass
@@ -64,11 +67,48 @@ def _covers(lock_path: str, path: str) -> bool:
 class LockTable:
     """Short leases on paths, with a TTL so a crashed agent cannot wedge a tree."""
 
-    def __init__(self, ttl_s: int = 300, enabled: bool = True) -> None:
+    def __init__(self, ttl_s: int = 300, enabled: bool = True,
+                 path: "Path | None" = None) -> None:
         self.default_ttl = max(1, int(ttl_s))
         self.enabled = bool(enabled)
+        #: Where leases are written, so a restart does not silently free them.
+        self.path = Path(path) if path else None
         self._locks: dict[str, Lock] = {}
         self._lock = threading.RLock()
+        self._load()
+
+    def _load(self) -> None:
+        if not self.path or not self.path.is_file():
+            return
+        try:
+            raw = json.loads(self.path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return
+        now = time.time()
+        for entry in raw.get("locks", []) if isinstance(raw, dict) else []:
+            try:
+                lock = Lock(path=str(entry["path"]), agent=str(entry["agent"]),
+                            note=str(entry.get("note") or ""),
+                            created_at=float(entry["created_at"]),
+                            ttl_s=int(entry["ttl_s"]))
+            except (KeyError, TypeError, ValueError):
+                continue
+            if now <= lock.created_at + lock.ttl_s:      # expired ones stay dead
+                self._locks[lock.path] = lock
+
+    def _save(self) -> None:
+        if not self.path:
+            return
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        payload = {"locks": [
+            {"path": l.path, "agent": l.agent, "note": l.note,
+             "created_at": l.created_at, "ttl_s": l.ttl_s}
+            for l in self._locks.values()
+        ]}
+        tmp = self.path.with_suffix(".tmp")
+        with open(tmp, "w", encoding="utf-8") as handle:
+            json.dump(payload, handle, indent=2)
+        os.replace(tmp, self.path)
 
     def _prune(self) -> None:
         now = time.time()
@@ -111,6 +151,7 @@ class LockTable:
             # Replacing a lock the same agent already holds on this exact path
             # is a refresh, not a conflict.
             self._locks[path] = lock
+            self._save()
             return lock
 
     def release(self, path: str, agent: str) -> bool:
@@ -122,11 +163,13 @@ class LockTable:
                 for candidate in self._locks.values():
                     if candidate.agent == agent and _covers(candidate.path, path):
                         self._locks.pop(candidate.path, None)
+                        self._save()
                         return True
                 return False
             if lock.agent != agent:
                 return False
             self._locks.pop(path, None)
+            self._save()
             return True
 
     def list(self) -> list[dict]:
