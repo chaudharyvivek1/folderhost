@@ -395,6 +395,17 @@ Two habits worth keeping:
   output from `/logs`. That is a real check - the page rendered, the server
   compiled - without a browser window on the host.
 
+## On a VPS, in one command
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/chaudharyvivek1/folderhost/main/deploy/vps-setup.sh | sudo bash
+```
+
+Installs the packages, creates an unprivileged `fhagent` account, clones into
+`/opt/folderhost`, writes a `.env` with approvals on and a disk floor, installs
+a hardened systemd unit, starts it, and prints the token once. Safe to run
+twice; `--dry-run` shows what it would do without touching anything.
+
 ## Running it for real
 
 Installers for Linux, macOS and Windows; a Python client with no dependencies;
