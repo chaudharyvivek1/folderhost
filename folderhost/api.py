@@ -27,7 +27,7 @@ from . import (agents, approvals, auth, executor, mcp_http, oauth,
                jobs as jobs_module, mcp_auth, processes, profiles,
                redact as redactor, reliability, safety, tools, uploads,
                workspaces)
-from .config import VERSION, Config, ConfigError
+from .config import VERSION, Config, ConfigError, resolve_browser
 from .security import (
     PathEscape,
     extract_token,
@@ -632,6 +632,7 @@ def create_app(config: Config) -> FastAPI:
             "sandbox": config.sandbox_resolved,
             # The one production signal that overrides every other control.
             "elevated": reliability.is_elevated(),
+            "browser": _browser_report(config),
             "profile": profiles.describe(
                 config.profile,
                 profiles.current_probe(sandbox=config.sandbox_resolved),
@@ -1142,6 +1143,7 @@ def create_app(config: Config) -> FastAPI:
             "sandbox": config.sandbox_resolved,
             # The one production signal that overrides every other control.
             "elevated": reliability.is_elevated(),
+            "browser": _browser_report(config),
             "profile": profiles.describe(
                 config.profile,
                 profiles.current_probe(sandbox=config.sandbox_resolved),
@@ -1918,6 +1920,28 @@ def _run_plugin(tool, args: dict) -> dict:
             "output": out if completed.returncode == 0 else out + err,
             "duration_ms": int((_time.monotonic() - started) * 1000),
             "argv": argv, "plugin": True}
+
+
+def _browser_report(config) -> dict:
+    """What an agent should drive for a screenshot, and whether it can.
+
+    Reported rather than assumed: a wrong FOLDERHOST_BROWSER stays visible as
+    a wrong path, instead of being silently replaced by whatever else was found.
+    """
+    configured = getattr(config, "browser", "") or ""
+    path = configured or resolve_browser(None)
+    if not path:
+        return {"path": "", "source": "none", "usable": False,
+                "hint": "set FOLDERHOST_BROWSER to msedge.exe, chrome.exe or "
+                        "chromium, or install one"}
+    usable = Path(path).is_file()
+    return {
+        "path": path,
+        "source": "FOLDERHOST_BROWSER" if configured else "detected",
+        "usable": usable,
+        **({} if usable else {"hint": "FOLDERHOST_BROWSER points at a file that "
+                                       "is not there"}),
+    }
 
 
 def _sha256_of(path: Path) -> str:

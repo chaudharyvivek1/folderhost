@@ -72,3 +72,36 @@ all; a `developer` can, after the click.
 list beside the raw output. `docker.ps` and `pm2.list` add `items`, one parsed
 object per line. When parsing fails the raw text is still there — the parsed
 form is a convenience, never the only copy.
+
+
+## Screenshots
+
+`POST /info` answers with the browser to drive, so an agent does not have to
+guess a path:
+
+```json
+{"browser": {"path": "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+             "source": "detected", "usable": true}}
+```
+
+Set `FOLDERHOST_BROWSER` to choose a different one. A wrong path stays visible
+as `usable: false` with a hint, rather than being silently replaced.
+
+```bash
+curl -sS $URL/exec -H "Authorization: Bearer $TOK" -d '{
+  "cmd": "\"C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe\" \
+          --headless=new --disable-gpu --hide-scrollbars --window-size=1440,900 \
+          --virtual-time-budget=4000 --screenshot=D:\\box\\shot.png http://127.0.0.1:3000/",
+  "timeout": 60}'
+```
+
+Four things that cost an afternoon if you learn them the hard way:
+
+- **`--headless=new`**, not `--headless`. The old mode renders fonts badly and
+  some CSS never applies.
+- **Absolute paths.** Chrome resolves `--screenshot` and `--user-data-dir`
+  against its *own* working directory, not the `cwd` you passed to `/exec`.
+- **`--virtual-time-budget`** gives the page time to paint without a `sleep`.
+- **Write the PNG somewhere the API can read**, then fetch it with
+  `POST /read` and `encoding: "base64"` — `.folderhost-tmp` is refused by
+  `/read` on purpose, so a screenshot there cannot be collected.

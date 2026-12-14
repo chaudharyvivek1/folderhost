@@ -29,6 +29,44 @@ def _int(name: str, default: int, minimum: int = 1) -> int:
     return value
 
 
+#: Where a headless browser usually lives.  Checked only when the operator has
+#: not said, and only so /info can answer "here it is" instead of "install one".
+BROWSER_CANDIDATES = (
+    r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+    r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+    r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+    r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+    "/usr/bin/chromium",
+    "/usr/bin/chromium-browser",
+    "/usr/bin/google-chrome",
+)
+
+
+def resolve_browser(configured: str | None) -> str:
+    """The browser an agent should drive, as an absolute path, or "".
+
+    FOLDERHOST_BROWSER wins when it is set - and is kept even if the file is not
+    there, because a typo should be visible in /info rather than silently
+    replaced by a different browser.  Otherwise the usual suspects are checked,
+    which is what makes ``--screenshot`` work without configuration on a machine
+    that already has Edge or Chrome.
+    """
+    text = (configured or "").strip().strip('"').strip("'")
+    if text:
+        return str(Path(text).expanduser())
+    for candidate in BROWSER_CANDIDATES:
+        if Path(candidate).is_file():
+            return candidate
+    for name in ("chromium", "chromium-browser", "google-chrome", "chrome",
+                 "msedge", "microsoft-edge"):
+        found = shutil.which(name)
+        if found:
+            return found
+    return ""
+
+
 def _workspaces_path(raw: str | None) -> Path | None:
     """The workspace file, or None for the single-root shape.
 
@@ -127,6 +165,7 @@ class Config:
     allow_elevated: bool = False       # personal profile, running privileged
     uploads: bool = True               # resumable chunked uploads
     upload_ttl: int = 86_400           # seconds an abandoned upload survives
+    browser: str = ""                  # FOLDERHOST_BROWSER: path to Edge/Chrome
     oauth_redirect_uris: tuple[str, ...] = ()   # PKCE clients: id=url or url
     oauth_code_ttl: int = 60            # seconds an authorisation code lives
     mcp_call_timeout: float = 120.0    # seconds an MCP tool call may take
@@ -251,6 +290,7 @@ def load_config(root: str | Path | None = None, token: str | None = None,
         allow_elevated=_bool("FOLDERHOST_ALLOW_ELEVATED", False),
         uploads=_bool("FOLDERHOST_UPLOADS", True),
         upload_ttl=_int("FOLDERHOST_UPLOAD_TTL", 86_400, minimum=60),
+        browser=resolve_browser(os.environ.get("FOLDERHOST_BROWSER")),
         oauth_redirect_uris=_csv("FOLDERHOST_OAUTH_REDIRECT_URIS"),
         oauth_code_ttl=_int("FOLDERHOST_OAUTH_CODE_TTL", 60, minimum=10),
         mcp_call_timeout=float(_int("FOLDERHOST_MCP_CALL_TIMEOUT", 120, minimum=5)),

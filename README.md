@@ -849,6 +849,7 @@ Everything is an environment variable (or a CLI flag for `--root`, `--token`,
 | `FOLDERHOST_ALLOW_ELEVATED` | `0` | personal profile: allow running as root/Administrator |
 | `FOLDERHOST_UPLOADS` | `1` | resumable uploads at `/uploads` |
 | `FOLDERHOST_UPLOAD_TTL` | `86400` | seconds an abandoned upload survives |
+| `FOLDERHOST_BROWSER` | detected | path to Edge/Chrome for screenshots; reported in `/info` |
 | `FOLDERHOST_OAUTH_REDIRECT_URIS` | unset | PKCE clients; enables `/oauth/authorize` |
 | `FOLDERHOST_OAUTH_CODE_TTL` | `60` | seconds an authorisation code lives |
 | `FOLDERHOST_MCP_CALL_TIMEOUT` | `120` | seconds an MCP tool call may take |
