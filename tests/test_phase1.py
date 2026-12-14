@@ -198,3 +198,52 @@ def test_audit_records_a_redacted_command(root, tmp_path):
     assert execs, "the command was not audited"
     assert "supersecret123" not in log.read_text()
     assert "Bearer ***" in execs[0]["cmd"]
+
+
+# --------------------------------------------------------------------------- #
+# the audit log, read back
+# --------------------------------------------------------------------------- #
+def test_audit_reads_back_the_tail(root, tmp_path):
+    log = tmp_path / "audit.jsonl"
+    client = make(root, audit_log=log)
+    client.post("/exec", json={"cmd": "echo one"}, headers=hdr(OWNER))
+    client.post("/exec", json={"cmd": "echo two"}, headers=hdr(OWNER))
+    body = client.post("/audit", json={"lines": 10}, headers=hdr(OWNER)).json()
+    assert body["enabled"] is True
+    actions = [e["action"] for e in body["entries"]]
+    assert "exec" in actions
+    assert [e["cmd"] for e in body["entries"] if e["action"] == "exec"][-1] == "echo two"
+
+
+def test_audit_can_be_filtered_and_capped(root, tmp_path):
+    log = tmp_path / "audit.jsonl"
+    client = make(root, audit_log=log)
+    for n in range(5):
+        client.post("/exec", json={"cmd": f"echo {n}"}, headers=hdr(OWNER))
+    only = client.post("/audit", json={"lines": 100, "action": "exec"},
+                       headers=hdr(OWNER)).json()
+    assert len(only["entries"]) == 5
+    capped = client.post("/audit", json={"lines": 2}, headers=hdr(OWNER)).json()
+    assert len(capped["entries"]) == 2
+
+
+def test_audit_says_so_when_it_is_off(root):
+    body = make(root).post("/audit", json={}, headers=hdr(OWNER)).json()
+    assert body["enabled"] is False and body["entries"] == []
+
+
+def test_audit_is_owner_only(root, tmp_path):
+    log = tmp_path / "audit.jsonl"
+    client = make(root, audit_log=log)
+    assert client.post("/audit", json={}, headers=hdr(ALICE)).status_code == 403
+
+
+def test_the_studio_page_gets_a_csp_that_allows_its_own_code(root):
+    response = make(root).get("/studio")
+    if response.status_code == 404:
+        pytest.skip("studio.html is not installed in this build")
+    assert response.status_code == 200
+    assert "text/html" in response.headers["content-type"]
+    csp = response.headers["content-security-policy"]
+    assert "script-src 'unsafe-inline'" in csp
+    assert "connect-src 'self'" in csp

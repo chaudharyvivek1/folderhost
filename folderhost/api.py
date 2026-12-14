@@ -80,6 +80,11 @@ class RevokeRequest(BaseModel):
     name: str
 
 
+class AuditRequest(BaseModel):
+    lines: int = Field(200, ge=1, le=5000)
+    action: str | None = Field(None, description="Only records with this action.")
+
+
 class ReadRequest(BaseModel):
     path: str
     encoding: Literal["utf-8", "base64"] = "utf-8"
@@ -360,7 +365,7 @@ def create_app(config: Config) -> FastAPI:
             headers.setdefault("Referrer-Policy", "no-referrer")
             headers.setdefault("Cross-Origin-Resource-Policy", "same-origin")
             headers.setdefault("Cross-Origin-Opener-Policy", "same-origin")
-            if request.url.path == "/ui":
+            if request.url.path in ("/ui", "/studio"):
                 # The widget is one self-contained page: inline CSS and JS, and
                 # same-origin fetches back to this API.  Everything else stays
                 # forbidden, so the page cannot pull in a remote script.
@@ -1025,6 +1030,14 @@ def create_app(config: Config) -> FastAPI:
             raise HTTPException(404, "ui.html is missing from this install")
         return HTMLResponse(page.read_text(encoding="utf-8"))
 
+    @app.get("/studio")
+    async def studio() -> HTMLResponse:
+        """The dashboard.  No token: the page asks for one itself."""
+        page = Path(__file__).parent / "assets" / "studio.html"
+        if not page.is_file():
+            raise HTTPException(404, "studio.html is missing from this install")
+        return HTMLResponse(page.read_text(encoding="utf-8"))
+
     @app.post("/approvals")
     async def list_approvals(ip: str = Depends(require_token)) -> dict[str, Any]:
         return {
@@ -1036,6 +1049,37 @@ def create_app(config: Config) -> FastAPI:
                       for role, caps in sorted(auth.ROLE_CAPABILITIES.items())},
             "identities": book.identities(),
         }
+
+    @app.post("/audit")
+    async def read_audit(body: AuditRequest,
+                         ip: str = Depends(require_token)) -> dict[str, Any]:
+        """The tail of the audit log, newest last.
+
+        Owner-only on purpose: it is the record of what everybody did, and a
+        command line - even redacted - is not something every role needs.
+        """
+        path = config.audit_log
+        if not path:
+            return {"entries": [], "enabled": False, "path": None,
+                    "note": "FOLDERHOST_AUDIT_LOG is unset; nothing is recorded"}
+        try:
+            text = Path(path).read_text(encoding="utf-8", errors="replace")
+        except OSError as exc:
+            raise HTTPException(400, f"cannot read the audit log: {exc}") from exc
+        records: list[dict] = []
+        for line in text.splitlines()[-body.lines * 4:]:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                record = json.loads(line)
+            except ValueError:
+                continue
+            if body.action and record.get("action") != body.action:
+                continue
+            records.append(record)
+        return {"entries": records[-body.lines:], "enabled": True,
+                "path": str(path)}
 
     @app.post("/workspaces")
     async def list_workspaces(ip: str = Depends(require_token)) -> dict[str, Any]:

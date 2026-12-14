@@ -315,6 +315,8 @@ the agent inside the folder.
 | `POST` | `/mcp` | the same tools over MCP Streamable HTTP |
 | `POST` | `/oauth/token` | client-credentials token for MCP clients |
 | `POST` | `/workspaces` | what this instance serves, and what was skipped |
+| `POST` | `/audit` | the tail of the audit log (owner only) |
+| `GET` | `/studio` | the dashboard, as one self-contained page |
 | `POST` | `/read` | read a file (text or base64) |
 | `POST` | `/write` | create / overwrite / append |
 | `POST` | `/list` | walk a directory |
