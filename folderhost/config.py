@@ -9,7 +9,7 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-VERSION = "1.13.0"
+VERSION = "1.14.0"
 
 
 class ConfigError(RuntimeError):
@@ -92,7 +92,7 @@ class Config:
     spawn_ttl: int = 3_600             # seconds before a spawn is reaped
     spawn_log_bytes: int = 1_048_576   # cap on a spawn log, and on one /logs read
     approvals: bool = True             # gate the risky routes behind a click
-    approve_routes: tuple[str, ...] = ("spawn", "delete")
+    approve_routes: tuple[str, ...] = ("spawn", "delete", "tool")
     approval_timeout: int = 120        # seconds a request waits for a click
     approval_default: str = "deny"     # what happens when nobody clicks
     approve_cmds: tuple[str, ...] = ()  # regexes that skip the wait

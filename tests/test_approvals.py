@@ -137,7 +137,8 @@ def make(root: Path, **kwargs) -> TestClient:
 def test_approvals_endpoint_shape(root):
     body = make(root).post("/approvals", json={}, headers=auth()).json()
     assert body["pending"] == []
-    assert body["rules"]["approve_routes"] == ["spawn", "delete"]
+    # "tool" joined the default set in 1.14.0: a mutating dev tool asks first.
+    assert body["rules"]["approve_routes"] == ["spawn", "delete", "tool"]
     assert body["rules"]["default"] == "deny"
 
 

@@ -24,7 +24,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
 from . import (agents, approvals, auth, executor, mcp_http, oauth,
-               processes, redact as redactor, safety, workspaces)
+               processes, redact as redactor, safety, tools, workspaces)
 from .config import VERSION, Config, ConfigError
 from .security import (
     PathEscape,
@@ -78,6 +78,11 @@ class DecideRequest(BaseModel):
 
 class RevokeRequest(BaseModel):
     name: str
+
+
+class ToolRequest(BaseModel):
+    name: str
+    args: dict = Field(default_factory=dict)
 
 
 class AuditRequest(BaseModel):
@@ -1049,6 +1054,39 @@ def create_app(config: Config) -> FastAPI:
                       for role, caps in sorted(auth.ROLE_CAPABILITIES.items())},
             "identities": book.identities(),
         }
+
+    @app.post("/tools")
+    async def list_tools(ip: str = Depends(require_token)) -> dict[str, Any]:
+        """The closed catalogue.  There is no tool that takes a command."""
+        return {"tools": tools.catalogue(), "root": relpath(ws_root(), ws_root())}
+
+    @app.post("/tool")
+    async def run_tool(body: ToolRequest, request: Request,
+                       ip: str = Depends(require_token)) -> dict[str, Any]:
+        tool = tools.BY_NAME.get(body.name)
+        if tool is None:
+            raise HTTPException(404, f"unknown tool: {body.name} (see POST /tools)")
+        if tool.kind == "mutate":
+            identity = getattr(request.state, "identity", None)
+            if identity is not None and not identity.can("exec"):
+                raise HTTPException(403, f"{identity.name} ({identity.role}) "
+                                         f"cannot run a mutating tool")
+            # Anything that changes the working tree asks first.
+            await require_approval("tool", f"{body.name} {body.args}", ip,
+                                   body.name)
+        try:
+            result = await asyncio.to_thread(tools.run, body.name, body.args,
+                                             ws_root())
+        except tools.ToolError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        if body.name == "ports" and result.get("ok"):
+            result["sockets"] = tools.summarise_ports(result.get("output", ""))
+        if body.name in ("docker.ps", "pm2.list"):
+            result["items"] = [tools.as_json(line) for line in
+                               (result.get("output") or "").splitlines() if line.strip()]
+        audit.log(ip=ip, action="tool", tool=body.name, agent=agents.CURRENT_AGENT.get(),
+                  exit_code=result.get("exit_code"))
+        return result
 
     @app.post("/audit")
     async def read_audit(body: AuditRequest,

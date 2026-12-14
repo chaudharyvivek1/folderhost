@@ -5,6 +5,23 @@ Notable changes to `folderhost`, newest first, in
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Release dates are
 not recorded in this repository, so the headings carry none.
 
+## [1.14.0] - Phase 6, developer tools
+
+### Added
+- `POST /tools` and `POST /tool` — a closed catalogue of ten commands: git
+  status, diff, log, branches, show and pull; listening ports; `docker ps`;
+  `pm2 jlist`; `systemctl list-units`.
+- `folderhost/tools.py`, `docs/TOOLS.md`.
+
+### Changed
+- `tool` joins the default `FOLDERHOST_APPROVE_ROUTES`, so `git.pull` waits for a
+  click unless the operator removes it.
+
+### Security
+- No shell: fixed argv lists, refs checked before git sees them, a timeout per
+  tool, and the argv that ran returned with the result.
+- Restarting containers, services or PM2 processes is deliberately absent.
+
 ## [1.13.0] - Phase 5, the hub
 
 ### Added
