@@ -414,7 +414,7 @@ says what was running and whether the pid is still alive, and kills nothing,
 because a reused pid is not an identity.
 
 `FOLDERHOST_MIN_FREE_MB=500` refuses writes and spawns with `507` before the disk
-fills. `POST /backup` takes a tar.gz of the workspace, skipping `.git`,
+fills. `scripts/loadtest.py` measures it: [docs/LOAD-TEST.md](docs/LOAD-TEST.md). `POST /backup` takes a tar.gz of the workspace, skipping `.git`,
 `node_modules` and `.folderhost`. Resumable uploads are `/write` with `append`
 plus `/stat` to see how far you got. [docs/RELIABILITY.md](docs/RELIABILITY.md).
 
@@ -489,6 +489,8 @@ The page holds the token in `localStorage` and sends it as a bearer header; it
 never appears in a URL. It is one file with no CDN and no build step, so it
 works on a machine with no internet beyond the tunnel. Full detail, including
 what it deliberately does not do: [docs/STUDIO.md](docs/STUDIO.md).
+
+The build plan and its phase briefs live in [docs/roadmap/README.md](docs/roadmap/README.md).
 
 ## Several folders
 

@@ -30,7 +30,7 @@ No auth. `{"ok": true, "service": "folderhost"}` - nothing else, on purpose.
 
 ## `GET|POST /info`
 ```json
-{"version":"1.7.0","root":"/home/me/box","host":"my-pc","platform":"Linux 6.8",
+{"version":"1.18.0","root":"/home/me/box","host":"my-pc","platform":"Linux 6.8",
  "python":"3.12.3","cpu_count":16,"disk":{"total":...,"free":...,"used":...},
  "sandbox":"none","elevated":false,"isolation_note":"running as a normal user account","isolated":false,"sandbox_network":true,"limits":{"default_timeout":60,"max_timeout":300,
  "max_output_bytes":262144,"max_read_bytes":2097152,"max_concurrency":2},
