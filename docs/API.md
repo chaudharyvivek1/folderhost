@@ -32,7 +32,7 @@ No auth. `{"ok": true, "service": "folderhost"}` - nothing else, on purpose.
 ```json
 {"version":"1.7.0","root":"/home/me/box","host":"my-pc","platform":"Linux 6.8",
  "python":"3.12.3","cpu_count":16,"disk":{"total":...,"free":...,"used":...},
- "sandbox":"none","isolated":false,"sandbox_network":true,"limits":{"default_timeout":60,"max_timeout":300,
+ "sandbox":"none","elevated":false,"isolation_note":"running as a normal user account","isolated":false,"sandbox_network":true,"limits":{"default_timeout":60,"max_timeout":300,
  "max_output_bytes":262144,"max_read_bytes":2097152,"max_concurrency":2},
  "uptime_seconds":42}
 ```
@@ -263,6 +263,48 @@ answers `200`.
 `/processes` lists spawns; this lists `/exec` calls that are executing right
 now. A caller that disconnects has its command cancelled, so the slot is not
 held by a request nobody is waiting for.
+
+## `POST /jobs` · `/jobs/list` · `/jobs/claim` · `/jobs/complete` · `/jobs/fail` · `/jobs/release`
+A queue that survives a restart, in `.folderhost/jobs.json`.
+```json
+{"title":"build web","payload":{"dir":"web"}}
+{"lease_s":600}
+{"id":"…","result":{"ok":true}}
+{"id":"…","error":"tests failed","retry":true}
+```
+A claim is a lease in seconds; when it runs out the job returns to the queue.
+`attempts` counts how many times it has been taken. See
+[docs/MULTI-AGENT.md](MULTI-AGENT.md).
+
+## `POST /tools` · `POST /tool`
+The closed catalogue of developer tools, and a way to run one.
+```json
+{"name":"git.status"}
+{"name":"git.diff","args":{"path":"src/app.py"}}
+```
+`POST /tools` lists every tool with `kind`, `available` and a `reason` when the
+binary is missing. A `mutate` tool needs `exec` **and** the approval gate. See
+[docs/TOOLS.md](TOOLS.md).
+
+## `POST /orphans`
+```json
+{"orphans":[{"id":"9be9dc64","pid":53552,"name":"next-dev","alive":true}],
+ "note":"nothing is killed automatically: a reused pid would make that a way to kill an unrelated process"}
+```
+
+## `POST /backup` · `/backups` · `/backup/delete`
+```json
+{"name":"20261214-120243-b86f.tar.gz","bytes":184320,"files":412,"duration_ms":180}
+```
+A tar.gz of the workspace in `.folderhost/backups/`, skipping `.git`,
+`node_modules` and `.folderhost`, pruned to `FOLDERHOST_BACKUP_KEEP`. A copy, not
+a backup strategy. See [docs/RELIABILITY.md](RELIABILITY.md).
+
+## `POST /quota`
+```json
+{"free_bytes":63825068032,"floor_bytes":524288000,"ok":true}
+```
+`/write`, `/patch` and `/spawn` answer `507` below the floor.
 
 ## `POST /read`
 ```json

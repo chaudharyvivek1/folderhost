@@ -4,21 +4,21 @@
       "type": "function",
       "function": {
         "name": "run_command",
-        "description": "Run a shell command on the user's machine inside the shared folder. Use for builds, tests, installs, scripts, git. Returns exit_code, stdout, stderr, timed_out.",
+        "description": "Run a shell command on the user's machine, inside the shared folder. Use it to run tests, build, install packages, start scripts. Returns exit_code, stdout and stderr.",
         "parameters": {
           "type": "object",
           "properties": {
             "cmd": {
               "type": "string",
-              "description": "Full shell command line."
+              "description": "Shell command line."
             },
             "cwd": {
               "type": "string",
-              "description": "Working directory relative to the folder root. Default '.'."
+              "description": "Working dir, relative to the folder."
             },
             "timeout": {
               "type": "integer",
-              "description": "Seconds. Server clamps to its maximum."
+              "description": "Seconds (server clamps it)."
             }
           },
           "required": [
@@ -31,17 +31,15 @@
       "type": "function",
       "function": {
         "name": "read_file",
-        "description": "Read a file inside the shared folder. Returns content plus size and a truncated flag.",
+        "description": "Read a text file inside the shared folder.",
         "parameters": {
           "type": "object",
           "properties": {
             "path": {
-              "type": "string",
-              "description": "Path relative to the folder root."
+              "type": "string"
             },
             "offset": {
-              "type": "integer",
-              "description": "Byte offset for paging large files."
+              "type": "integer"
             },
             "max_bytes": {
               "type": "integer"
@@ -57,7 +55,7 @@
       "type": "function",
       "function": {
         "name": "write_file",
-        "description": "Create or overwrite a file inside the shared folder. Creates parent directories by default.",
+        "description": "Create or overwrite a file inside the shared folder.",
         "parameters": {
           "type": "object",
           "properties": {
@@ -82,13 +80,12 @@
       "type": "function",
       "function": {
         "name": "list_files",
-        "description": "List files and directories inside the shared folder, with sizes and mtimes.",
+        "description": "List files and directories inside the shared folder.",
         "parameters": {
           "type": "object",
           "properties": {
             "path": {
-              "type": "string",
-              "description": "Default '.'"
+              "type": "string"
             },
             "depth": {
               "type": "integer",
@@ -103,7 +100,7 @@
       "type": "function",
       "function": {
         "name": "search_files",
-        "description": "Search file contents in the folder (grep-like). Returns path, line number and text of each hit.",
+        "description": "Search file contents inside the shared folder (grep-like).",
         "parameters": {
           "type": "object",
           "properties": {
@@ -114,8 +111,7 @@
               "type": "string"
             },
             "glob": {
-              "type": "string",
-              "description": "e.g. '*.py'"
+              "type": "string"
             },
             "regex": {
               "type": "boolean"
@@ -134,7 +130,7 @@
       "type": "function",
       "function": {
         "name": "server_info",
-        "description": "Machine info for the folder host: platform, CPU count, disk, limits.",
+        "description": "CPU, disk, platform and limits of the machine serving the folder.",
         "parameters": {
           "type": "object",
           "properties": {},
@@ -145,96 +141,8 @@
     {
       "type": "function",
       "function": {
-        "name": "spawn_process",
-        "description": "Start a command that must keep running (a dev server, a watcher, a queue worker). Returns at once with an id. Output goes to a log file; read it with read_process_logs. Only available when FOLDERHOST_ALLOW_SPAWN=1.",
-        "parameters": {
-          "type": "object",
-          "properties": {
-            "cmd": {
-              "type": "string",
-              "description": "Full command line, run through the shell."
-            },
-            "cwd": {
-              "type": "string",
-              "description": "Working directory relative to the folder root. Default '.'."
-            },
-            "name": {
-              "type": "string",
-              "description": "Short label for listing. Defaults to the first word of cmd."
-            }
-          },
-          "required": [
-            "cmd"
-          ]
-        }
-      }
-    },
-    {
-      "type": "function",
-      "function": {
-        "name": "list_processes",
-        "description": "List the spawned processes this server is tracking, with pid, running state, exit code, age and TTL.",
-        "parameters": {
-          "type": "object",
-          "properties": {}
-        }
-      }
-    },
-    {
-      "type": "function",
-      "function": {
-        "name": "kill_process",
-        "description": "Stop a spawned process by id. Waits five seconds for a graceful stop before forcing it.",
-        "parameters": {
-          "type": "object",
-          "properties": {
-            "id": {
-              "type": "string",
-              "description": "The id returned by spawn_process."
-            },
-            "force": {
-              "type": "boolean",
-              "description": "Skip the grace period. Default false."
-            }
-          },
-          "required": [
-            "id"
-          ]
-        }
-      }
-    },
-    {
-      "type": "function",
-      "function": {
-        "name": "read_process_logs",
-        "description": "Read the output of a spawned process. The log is capped, so ask for a tail rather than the whole file.",
-        "parameters": {
-          "type": "object",
-          "properties": {
-            "id": {
-              "type": "string",
-              "description": "The id returned by spawn_process."
-            },
-            "max_bytes": {
-              "type": "integer",
-              "description": "Bytes to return. Defaults to FOLDERHOST_SPAWN_LOG_BYTES."
-            },
-            "tail": {
-              "type": "boolean",
-              "description": "Return the end of the log rather than the start. Default true."
-            }
-          },
-          "required": [
-            "id"
-          ]
-        }
-      }
-    },
-    {
-      "type": "function",
-      "function": {
         "name": "patch_file",
-        "description": "Replace exact text inside a file without resending the whole thing. Refuses to guess: 409 when the text is absent, or present more often than count allows.",
+        "description": "Replace exact text inside a file without resending the whole thing. Refuses to guess: 409 when the text is absent or present more often than count allows.",
         "parameters": {
           "type": "object",
           "properties": {
@@ -251,11 +159,11 @@
             },
             "count": {
               "type": "integer",
-              "description": "Occurrences to replace; 0 replaces all. Default 1."
+              "description": "Occurrences to replace; 0 for all."
             },
             "if_mtime_ns": {
               "type": "integer",
-              "description": "The mtime_ns you last saw, for an optimistic check."
+              "description": "Optimistic check."
             }
           },
           "required": [
@@ -269,7 +177,7 @@
       "type": "function",
       "function": {
         "name": "stat_path",
-        "description": "Size, mtime and type of a path without reading its contents. Use the mtime_ns with patch_file or write_file to avoid clobbering somebody else's edit.",
+        "description": "Size, mtime and type of a path without reading its contents. Use mtime_ns with patch_file or write_file.",
         "parameters": {
           "type": "object",
           "properties": {
@@ -295,12 +203,10 @@
               "type": "string"
             },
             "ttl_s": {
-              "type": "integer",
-              "description": "Lease length in seconds. Defaults to the server's FOLDERHOST_LOCK_TTL."
+              "type": "integer"
             },
             "note": {
-              "type": "string",
-              "description": "Why, shown to the other agents."
+              "type": "string"
             }
           },
           "required": [
@@ -334,7 +240,8 @@
         "description": "What /delete has removed, with the id needed to restore it, and how much space the trash holds.",
         "parameters": {
           "type": "object",
-          "properties": {}
+          "properties": {},
+          "required": []
         }
       }
     },
@@ -342,17 +249,16 @@
       "type": "function",
       "function": {
         "name": "restore_path",
-        "description": "Put a deleted file or folder back where it came from. Fails with 409 if something now lives at that path unless overwrite is true.",
+        "description": "Put a deleted file or folder back where it came from. 409 if something now lives there unless overwrite is true.",
         "parameters": {
           "type": "object",
           "properties": {
             "id": {
               "type": "string",
-              "description": "The trash id from list_trash."
+              "description": "Trash id from list_trash."
             },
             "overwrite": {
-              "type": "boolean",
-              "description": "Replace whatever is there now. Default false."
+              "type": "boolean"
             }
           },
           "required": [
@@ -365,7 +271,7 @@
       "type": "function",
       "function": {
         "name": "list_history",
-        "description": "The previous versions of a file that /write or /patch replaced, newest first.",
+        "description": "The previous versions of a file that /write or /patch replaced.",
         "parameters": {
           "type": "object",
           "properties": {
@@ -383,7 +289,7 @@
       "type": "function",
       "function": {
         "name": "revert_path",
-        "description": "Put a file back to one of its previous versions. The revert itself is snapshotted, so it can be undone.",
+        "description": "Put a file back to a previous version. The revert is itself snapshotted, so it can be undone.",
         "parameters": {
           "type": "object",
           "properties": {
@@ -392,7 +298,7 @@
             },
             "id": {
               "type": "string",
-              "description": "The version id from list_history."
+              "description": "Version id from list_history."
             }
           },
           "required": [
@@ -406,10 +312,352 @@
       "type": "function",
       "function": {
         "name": "list_running",
-        "description": "Commands executing right now. Use it before starting a long build: if two are already running, the API answers 429 to everything else.",
+        "description": "Commands executing right now. Check before starting a long build: two already running and the API answers 429.",
         "parameters": {
           "type": "object",
-          "properties": {}
+          "properties": {},
+          "required": []
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "spawn_process",
+        "description": "Start a command that must keep running - a dev server, a watcher, a queue worker. Returns at once with an id; output goes to a log file. Only works when FOLDERHOST_ALLOW_SPAWN=1.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "cmd": {
+              "type": "string",
+              "description": "Full command line, run through the shell."
+            },
+            "cwd": {
+              "type": "string",
+              "description": "Relative to the folder root. Default '.'."
+            },
+            "name": {
+              "type": "string",
+              "description": "Short label. Defaults to the first word of cmd."
+            }
+          },
+          "required": [
+            "cmd"
+          ]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "list_processes",
+        "description": "List spawned processes with pid, running state, exit code, age and TTL.",
+        "parameters": {
+          "type": "object",
+          "properties": {},
+          "required": []
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "kill_process",
+        "description": "Stop a spawned process by id, waiting five seconds before forcing it.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "The id returned by spawn_process."
+            },
+            "force": {
+              "type": "boolean",
+              "description": "Skip the grace period. Default false."
+            }
+          },
+          "required": [
+            "id"
+          ]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "read_process_logs",
+        "description": "Read the output of a spawned process. The log is capped, so ask for a tail rather than the whole file.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "The id returned by spawn_process."
+            },
+            "max_bytes": {
+              "type": "integer",
+              "description": "Bytes to return."
+            },
+            "tail": {
+              "type": "boolean",
+              "description": "End of the log rather than the start. Default true."
+            }
+          },
+          "required": [
+            "id"
+          ]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "list_workspaces",
+        "description": "Which folders this instance serves, their roles and which one is current.",
+        "parameters": {
+          "type": "object",
+          "properties": {},
+          "required": []
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "job_add",
+        "description": "Put work in the queue. It survives a restart and any agent can claim it.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string"
+            },
+            "payload": {
+              "type": "object"
+            }
+          },
+          "required": [
+            "title"
+          ]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "job_list",
+        "description": "Everything in the queue with counts per state.",
+        "parameters": {
+          "type": "object",
+          "properties": {},
+          "required": []
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "job_claim",
+        "description": "Take exactly one queued job, under a lease in seconds.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "lease_s": {
+              "type": "integer"
+            }
+          },
+          "required": []
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "job_complete",
+        "description": "Finish a job you claimed, with a result.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "result": {}
+          },
+          "required": [
+            "id"
+          ]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "job_fail",
+        "description": "Record why a job failed. retry=true puts it back in the queue.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "error": {
+              "type": "string"
+            },
+            "retry": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "id"
+          ]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "job_release",
+        "description": "Hand a claimed job back without recording a failure.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id"
+          ]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "list_tools",
+        "description": "The closed catalogue of developer tools: git, ports, docker, services, plugins.",
+        "parameters": {
+          "type": "object",
+          "properties": {},
+          "required": []
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "run_tool",
+        "description": "Run one tool from the catalogue. A mutating tool waits for approval.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "args": {
+              "type": "object"
+            }
+          },
+          "required": [
+            "name"
+          ]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "list_tokens",
+        "description": "Who holds a credential, their role and how long it has left. Never a token.",
+        "parameters": {
+          "type": "object",
+          "properties": {},
+          "required": []
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "revoke_token",
+        "description": "Kill one token now, without a restart. Owner only.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name"
+          ]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "read_audit",
+        "description": "The tail of the audit log, newest last. Owner only.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "lines": {
+              "type": "integer"
+            },
+            "action": {
+              "type": "string"
+            }
+          },
+          "required": []
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "list_orphans",
+        "description": "Processes that were running before the last stop, and whether they still are.",
+        "parameters": {
+          "type": "object",
+          "properties": {},
+          "required": []
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "make_backup",
+        "description": "Write a tar.gz of the workspace, skipping .git, node_modules and .folderhost.",
+        "parameters": {
+          "type": "object",
+          "properties": {},
+          "required": []
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "list_backups",
+        "description": "Backups on disk for this workspace, newest first.",
+        "parameters": {
+          "type": "object",
+          "properties": {},
+          "required": []
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "disk_quota",
+        "description": "Free space against the configured floor.",
+        "parameters": {
+          "type": "object",
+          "properties": {},
+          "required": []
         }
       }
     }

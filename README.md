@@ -825,6 +825,13 @@ Everything is an environment variable (or a CLI flag for `--root`, `--token`,
 | `FOLDERHOST_UI` | `1` | serve the widget at `/ui` |
 | `FOLDERHOST_TOKENS` | unset | `name:token` pairs, one per agent |
 | `FOLDERHOST_TOKEN_TTL` | `0` | seconds a token lives; `0` means until restart |
+| `FOLDERHOST_JOBS` | `1` | the job queue at `/jobs` |
+| `FOLDERHOST_JOB_LEASE` | `300` | default lease on a claimed job |
+| `FOLDERHOST_MAX_PER_AGENT` | `0` | concurrent `/exec` per agent; `0` means no limit |
+| `FOLDERHOST_MIN_FREE_MB` | `0` | refuse writes and spawns below this much free disk |
+| `FOLDERHOST_BACKUP_KEEP` | `5` | backups kept per workspace |
+| `FOLDERHOST_PLUGINS` | unset | JSON file declaring extra tools |
+| `FOLDERHOST_PUBLIC_URL` | unset | the issuer advertised in the OAuth metadata |
 | `FOLDERHOST_LOCKS` | `1` | enable `/lock`, `/unlock`, `/locks` |
 | `FOLDERHOST_WORKSPACES` | unset | path to a `workspaces.json`; unset means the single root |
 | `FOLDERHOST_MCP` | `1` | serve MCP over HTTP at `POST /mcp` |

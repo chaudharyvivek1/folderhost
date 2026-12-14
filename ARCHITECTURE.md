@@ -14,6 +14,15 @@ the rest of this page is the detail.
 | `executor.py` | one command: environment, timeout, head-and-tail output cap, process-group kill, optional bwrap | a command that never ends, floods its output, or leaves children behind |
 | `processes.py` | detached spawns, the TTL reaper, the capped log | a dev server holding a request open for ever, or filling the disk |
 | `approvals.py` | the click gate | something irreversible happening while nobody was watching |
+| `redact.py` | strips bearer tokens, passwords and credential URLs from a command line | the audit log outliving the session with a secret in it |
+| `jobs.py` | a queue on disk with leases | work lost when the agent holding it dies |
+| `workspaces.py` | several roots, each with a role ceiling | one instance per folder, or a root that can reach its sibling |
+| `reliability.py` | process journal, disk floor, backups | orphans after a crash, a full disk, no copy to go back to |
+| `tools.py` | a closed catalogue of fixed-argv commands | a second, prettier shell |
+| `mcp_tools.py` | the MCP tool table, shared by both transports | two copies of a tool list drifting |
+| `mcp_http.py` | MCP over Streamable HTTP | a remote agent needing anything installed locally |
+| `oauth.py` | client-credentials tokens | a client that would rather fetch a token than be handed one |
+| `hub.py` | a registry of devices, and routing to them | one URL per machine |
 | `auth.py` | capabilities, roles, token book | one token that can do everything, and an agent indistinguishable from its operator |
 | `agents.py` | advisory locks, and the identity of the request in flight | two agents overwriting each other's work |
 | `safety.py` | trash and file history | an agent that deletes or overwrites the wrong thing |

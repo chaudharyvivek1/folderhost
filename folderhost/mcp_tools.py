@@ -254,3 +254,66 @@ ROUTES = {
     "kill_process": "/kill",
     "read_process_logs": "/logs",
 }
+
+
+# --------------------------------------------------------------------------- #
+# the routes added after the first nineteen tools.  Appended rather than
+# rewritten so the hand-written descriptions above stay hand-written.
+# --------------------------------------------------------------------------- #
+_EXTRA = [
+    ("list_workspaces", "/workspaces",
+     "Which folders this instance serves, their roles and which one is current.",
+     {}, []),
+    ("job_add", "/jobs",
+     "Put work in the queue. It survives a restart and any agent can claim it.",
+     {"title": {"type": "string"}, "payload": {"type": "object"}}, ["title"]),
+    ("job_list", "/jobs/list",
+     "Everything in the queue with counts per state.", {}, []),
+    ("job_claim", "/jobs/claim",
+     "Take exactly one queued job, under a lease in seconds.",
+     {"lease_s": {"type": "integer"}}, []),
+    ("job_complete", "/jobs/complete",
+     "Finish a job you claimed, with a result.",
+     {"id": {"type": "string"}, "result": {}}, ["id"]),
+    ("job_fail", "/jobs/fail",
+     "Record why a job failed. retry=true puts it back in the queue.",
+     {"id": {"type": "string"}, "error": {"type": "string"},
+      "retry": {"type": "boolean"}}, ["id"]),
+    ("job_release", "/jobs/release",
+     "Hand a claimed job back without recording a failure.",
+     {"id": {"type": "string"}}, ["id"]),
+    ("list_tools", "/tools",
+     "The closed catalogue of developer tools: git, ports, docker, services, plugins.",
+     {}, []),
+    ("run_tool", "/tool",
+     "Run one tool from the catalogue. A mutating tool waits for approval.",
+     {"name": {"type": "string"}, "args": {"type": "object"}}, ["name"]),
+    ("list_tokens", "/tokens",
+     "Who holds a credential, their role and how long it has left. Never a token.",
+     {}, []),
+    ("revoke_token", "/revoke",
+     "Kill one token now, without a restart. Owner only.",
+     {"name": {"type": "string"}}, ["name"]),
+    ("read_audit", "/audit",
+     "The tail of the audit log, newest last. Owner only.",
+     {"lines": {"type": "integer"}, "action": {"type": "string"}}, []),
+    ("list_orphans", "/orphans",
+     "Processes that were running before the last stop, and whether they still are.",
+     {}, []),
+    ("make_backup", "/backup",
+     "Write a tar.gz of the workspace, skipping .git, node_modules and .folderhost.",
+     {}, []),
+    ("list_backups", "/backups",
+     "Backups on disk for this workspace, newest first.", {}, []),
+    ("disk_quota", "/quota",
+     "Free space against the configured floor.", {}, []),
+]
+
+for _name, _route, _summary, _props, _required in _EXTRA:
+    TOOLS.append({
+        "name": _name,
+        "description": _summary,
+        "inputSchema": {"type": "object", "properties": _props,
+                        "required": _required},
+    })
+    ROUTES[_name] = _route
