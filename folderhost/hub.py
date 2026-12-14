@@ -40,7 +40,7 @@ from pydantic import BaseModel, Field
 
 from . import envfile, hubauth, hubnet
 
-VERSION = "1.18.0"
+VERSION = "1.19.0"
 
 #: How long a health answer is trusted before the device is asked again.
 HEALTH_TTL = 5.0

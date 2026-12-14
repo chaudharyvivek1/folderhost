@@ -9,7 +9,7 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-VERSION = "1.18.0"
+VERSION = "1.19.0"
 
 
 class ConfigError(RuntimeError):
@@ -98,7 +98,7 @@ class Config:
     spawn_ttl: int = 3_600             # seconds before a spawn is reaped
     spawn_log_bytes: int = 1_048_576   # cap on a spawn log, and on one /logs read
     approvals: bool = True             # gate the risky routes behind a click
-    approve_routes: tuple[str, ...] = ("spawn", "delete", "tool")
+    approve_routes: tuple[str, ...] = ("spawn", "delete", "tool", "oauth")
     approval_timeout: int = 120        # seconds a request waits for a click
     approval_default: str = "deny"     # what happens when nobody clicks
     approve_cmds: tuple[str, ...] = ()  # regexes that skip the wait
@@ -123,6 +123,14 @@ class Config:
     min_free_mb: int = 0               # refuse writes below this much free disk
     backup_keep: int = 5               # backups kept per workspace
     plugins_file: Path | None = None   # FOLDERHOST_PLUGINS: extra declared tools
+    profile: str = "personal"          # personal | shared | hardened
+    allow_elevated: bool = False       # personal profile, running privileged
+    uploads: bool = True               # resumable chunked uploads
+    upload_ttl: int = 86_400           # seconds an abandoned upload survives
+    oauth_redirect_uris: tuple[str, ...] = ()   # PKCE clients: id=url or url
+    oauth_code_ttl: int = 60            # seconds an authorisation code lives
+    mcp_call_timeout: float = 120.0    # seconds an MCP tool call may take
+    mcp_cancel_ttl: float = 300.0      # how long a cancelled id is remembered
     max_list_files: int = 20_000
     max_search_files: int = 5_000
     search_budget_s: int = 15
@@ -239,6 +247,14 @@ def load_config(root: str | Path | None = None, token: str | None = None,
         min_free_mb=_int("FOLDERHOST_MIN_FREE_MB", 0, minimum=0),
         backup_keep=_int("FOLDERHOST_BACKUP_KEEP", 5, minimum=1),
         plugins_file=_optional_path(os.environ.get("FOLDERHOST_PLUGINS")),
+        profile=(os.environ.get("FOLDERHOST_PROFILE") or "personal").strip().lower(),
+        allow_elevated=_bool("FOLDERHOST_ALLOW_ELEVATED", False),
+        uploads=_bool("FOLDERHOST_UPLOADS", True),
+        upload_ttl=_int("FOLDERHOST_UPLOAD_TTL", 86_400, minimum=60),
+        oauth_redirect_uris=_csv("FOLDERHOST_OAUTH_REDIRECT_URIS"),
+        oauth_code_ttl=_int("FOLDERHOST_OAUTH_CODE_TTL", 60, minimum=10),
+        mcp_call_timeout=float(_int("FOLDERHOST_MCP_CALL_TIMEOUT", 120, minimum=5)),
+        mcp_cancel_ttl=float(_int("FOLDERHOST_MCP_CANCEL_TTL", 300, minimum=10)),
         max_list_files=_int("FOLDERHOST_MAX_LIST_FILES", 20_000),
         max_search_files=_int("FOLDERHOST_MAX_SEARCH_FILES", 5_000),
         search_budget_s=_int("FOLDERHOST_SEARCH_BUDGET_S", 15),

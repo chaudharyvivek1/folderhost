@@ -27,9 +27,9 @@ Legend: **I** implemented · **P** partially implemented · **M** missing ·
 | MCP over Streamable HTTP | I | `/mcp`, `mcp_http.py` |
 | Scoped tokens for MCP clients | I | `oauth.py`, client credentials |
 | Tool discovery | I | `tools/list`, 35 tools |
-| Protocol version negotiation | P | fixed `2024-11-05`; no negotiation of a client's proposal |
-| Authorization code + PKCE | **M** | AUD-02 — clients needing consent cannot connect |
-| Cancellation propagation | **M** | AUD-01 |
+| Protocol version negotiation | **I** | three versions, negotiated; unknown proposals get the newest |
+| Authorization code + PKCE | **I** | `/oauth/authorize`, single-use codes, S256 |
+| Cancellation propagation | **I** | disconnect and `notifications/cancelled` both stop the wait |
 | Token revocation for MCP | P | `/revoke` exists; no MCP-side revocation endpoint |
 | **ChatGPT / Claude / Cursor compatibility** | **M** | AUD-03 — never tested with a real client |
 | Native Hub MCP endpoint | **M** | the hub forwards `/mcp` per device; no aggregated endpoint |
@@ -83,7 +83,7 @@ Legend: **I** implemented · **P** partially implemented · **M** missing ·
 | Workspace leases surviving a restart | I | `.folderhost/locks.json` |
 | Conflict detection | I | `if_sha256`, `if_mtime_ns`, locks |
 | Parallel execution controls | I | `MAX_CONCURRENCY`, `MAX_PER_AGENT` |
-| **Per-job ownership** | **M** | AUD-04 — any `exec` token claims any job |
+| **Per-job ownership** | **I** | a job may be scoped to one identity |
 
 ## Phase 8 — Reliability
 
@@ -92,14 +92,14 @@ Legend: **I** implemented · **P** partially implemented · **M** missing ·
 | Persistent process tracking | I | `reliability.py`, `/orphans` |
 | Resource quotas | P | volume floor only; no per-workspace quota |
 | Backup and recovery | P | `/backup`; restore is `tar -xzf` by hand |
-| Resumable transfers | P | `append` + `/stat` recipe; no chunked endpoint |
-| **Load and failure testing** | **M** | no load test exists |
+| Resumable transfers | **I** | `/uploads` with an offset check that refuses to interleave |
+| **Load and failure testing** | **I** | `scripts/loadtest.py`, results in `docs/LOAD-TEST.md` |
 
 ## Phase 9 — Production platform
 
 | Requirement | Status | Where |
 |---|---|---|
-| Cross-platform installers | I | `deploy/install.sh`, `deploy/install-windows.ps1` |
+| Cross-platform installers | **I** | both, now with `--profile` and an explicit consent step |
 | Automatic updates | **D** | no self-updater, by design |
 | Team management | P | named tokens with roles; no group object |
 | SDK | I | `clients/python/folderhost_client.py` |
@@ -112,8 +112,9 @@ Legend: **I** implemented · **P** partially implemented · **M** missing ·
    one that changes the security claim rather than describing it.
 2. **Real MCP client verification** (AUD-03) — the compatibility claim is
    unproven until a client connects.
-3. **Authorization code + PKCE** (AUD-02) — blocks clients that require consent.
-4. **Hub hardening** (HUB-01 … HUB-10) — nine confirmed defects, one High-severity
-   class (SSRF) with a large blast radius.
-5. ~~**Windows and macOS test execution** (AUD-07)~~ — **closed** in 1.18.0:
-   ubuntu, windows and macos all green.
+3. **Windows process isolation** (AUD-06) — three profiles now exist and the
+   installer offers them; whether to create the account is still the operator's
+   call, and no automated test can prove a Windows ACL on a Linux runner.
+4. **Hub hardening** — closed in 1.18.0 (nine of ten findings fixed, one not
+   reproducible).
+5. ~~**Windows and macOS test execution** (AUD-07)~~ — **closed** in 1.18.0.

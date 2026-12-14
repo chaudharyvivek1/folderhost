@@ -137,8 +137,9 @@ def make(root: Path, **kwargs) -> TestClient:
 def test_approvals_endpoint_shape(root):
     body = make(root).post("/approvals", json={}, headers=auth()).json()
     assert body["pending"] == []
-    # "tool" joined the default set in 1.14.0: a mutating dev tool asks first.
-    assert body["rules"]["approve_routes"] == ["spawn", "delete", "tool"]
+    # "tool" joined in 1.14.0 (a mutating dev tool asks first) and "oauth" in
+    # 1.19.0 (a PKCE consent is a human decision like any other).
+    assert body["rules"]["approve_routes"] == ["spawn", "delete", "tool", "oauth"]
     assert body["rules"]["default"] == "deny"
 
 

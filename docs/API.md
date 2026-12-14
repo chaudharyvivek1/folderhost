@@ -30,7 +30,7 @@ No auth. `{"ok": true, "service": "folderhost"}` - nothing else, on purpose.
 
 ## `GET|POST /info`
 ```json
-{"version":"1.18.0","root":"/home/me/box","host":"my-pc","platform":"Linux 6.8",
+{"version":"1.19.0","root":"/home/me/box","host":"my-pc","platform":"Linux 6.8",
  "python":"3.12.3","cpu_count":16,"disk":{"total":...,"free":...,"used":...},
  "sandbox":"none","elevated":false,"isolation_note":"running as a normal user account","isolated":false,"sandbox_network":true,"limits":{"default_timeout":60,"max_timeout":300,
  "max_output_bytes":262144,"max_read_bytes":2097152,"max_concurrency":2},
@@ -164,6 +164,22 @@ symlink can be locked without following it.
  "enabled":true,"ttl_s":300,"agent":"bob"}
 ```
 
+## `POST /uploads` · `/uploads/chunk` · `/uploads/stat` · `/uploads/finish` · `/uploads/abort` · `/uploads/pending`
+A resumable upload that cannot interleave with another agent's.
+
+```json
+{"path": "build.zip", "size": 1048576, "sha256": "9f2c…"}   → {"upload_id":"…","offset":0}
+{"upload_id": "…", "offset": 0, "data": "<base64>"}          → {"received":262144,"complete":false}
+{"upload_id": "…"}                                            → {"path":"build.zip","bytes":1048576,"sha256":"9f2c…"}
+```
+
+A chunk whose `offset` does not match what is on disk is `409` naming both
+numbers; a size or hash mismatch at `finish` leaves the destination untouched.
+The file appears at its path exactly once, by `os.replace`, after it verifies.
+`/uploads/stat` says how far an interrupted upload got; `/uploads/pending`
+lists what a restart left behind. `FOLDERHOST_UPLOADS=0` turns the whole thing
+off.
+
 ## `POST /audit`
 ```json
 {"lines": 200, "action": "exec"}
@@ -219,6 +235,25 @@ Client credentials only, form-encoded or JSON.
 ```
 `400 unsupported_grant_type`, `401 invalid_client`, `404` when no clients are
 configured.
+
+## `GET /oauth/authorize`
+The consent step for clients that cannot use client credentials. Query
+parameters: `response_type=code`, `client_id`, `redirect_uri`, `code_challenge`,
+`code_challenge_method=S256`, `state`. The request goes to the approval gate —
+a human clicks Allow — and the answer is a `302` to the redirect URI with a
+single-use `code` that lives 60 seconds. Every failure redirects with
+`error`/`error_description` (`invalid_request`, `unsupported_response_type`,
+`access_denied`) rather than rendering a JSON error into a browser.
+
+Then exchange it:
+
+```json
+{"grant_type":"authorization_code","code":"…","code_verifier":"…",
+ "redirect_uri":"https://client.example.com/cb","client_id":"cursor-agent"}
+```
+
+A replay, an expired code, a wrong verifier or a mismatched redirect is
+`invalid_grant`; the code is burnt on any exchange attempt.
 
 ## `GET /.well-known/oauth-authorization-server`
 ```json
