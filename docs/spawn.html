@@ -1,0 +1,457 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Long-running processes · folderhost</title>
+<meta name="description" content="folderhost hosts a folder, not a PC: a small self-hosted HTTP API that exposes exactly one directory — run commands with it as the working directory, read and write files, with a password in front." />
+<link rel="stylesheet" href="site/site.css" />
+<script>try{var t=localStorage.getItem('docs-theme');document.documentElement.dataset.theme=(t==='light'||(!t&&matchMedia('(prefers-color-scheme: light)').matches))?'light':'dark';}catch(e){}</script>
+</head>
+<body data-page="spawn">
+<header class="top">
+  <a class="brand" href="index.html"><span class="dot"></span>folderhost</a>
+  <span class="tagline">Give a remote AI an API to exactly one folder on your machine — behind one password.</span>
+  <input id="q" type="search" placeholder="Filter pages…" aria-label="Filter pages" />
+  <a class="gh" href="https://github.com/chaudharyvivek1/folderhost" target="_blank" rel="noreferrer">GitHub ↗</a>
+  <button id="theme" type="button" aria-label="Toggle light and dark theme">◐</button>
+</header>
+<div class="layout">
+  <nav class="side" id="side"><div class="group" data-group="Home">
+  <p class="group-title">Home</p>
+  <ul><li><a href="docs-index.html" data-slug="docs-index">All pages</a></li><li><a href="index.html" data-slug="index">folderhost</a></li></ul>
+</div>
+<div class="group" data-group="docs">
+  <p class="group-title">Docs</p>
+  <ul><li><a href="ai-client.html" data-slug="ai-client">Plugging an AI into folderhost</a></li><li><a href="api.html" data-slug="api">API reference</a></li><li><a href="audit-1-17-0.html" data-slug="audit-1-17-0">Audit — 1.17.0</a></li><li><a href="audit-1-8-0.html" data-slug="audit-1-8-0">Phase 0 — baseline audit</a></li><li><a href="hub.html" data-slug="hub">The hub</a></li><li><a href="load-test.html" data-slug="load-test">Load and failure probe</a></li><li><a href="mcp.html" data-slug="mcp">MCP over HTTP</a></li><li><a href="multi-agent.html" data-slug="multi-agent">Several agents, one folder</a></li><li><a href="permissions.html" data-slug="permissions">Permissions</a></li><li><a href="phase-11-report.html" data-slug="phase-11-report">Phase 11 — verification report</a></li><li><a href="production.html" data-slug="production">Running it for real</a></li><li><a href="reliability.html" data-slug="reliability">Reliability</a></li><li><a href="spawn.html" data-slug="spawn">Long-running processes</a></li><li><a href="studio.html" data-slug="studio">FolderHost Studio</a></li><li><a href="tools.html" data-slug="tools">Developer tools</a></li><li><a href="workspaces.html" data-slug="workspaces">Workspaces</a></li></ul>
+</div>
+<div class="group" data-group="roadmap">
+  <p class="group-title">roadmap</p>
+  <ul><li><a href="roadmap-phase-00.html" data-slug="roadmap-phase-00">Phase 0 — Baseline audit</a></li><li><a href="roadmap-phase-01.html" data-slug="roadmap-phase-01">Phase 1 — Security hardening</a></li><li><a href="roadmap-phase-02.html" data-slug="roadmap-phase-02">Phase 2 — Universal AI integration</a></li><li><a href="roadmap-phase-03.html" data-slug="roadmap-phase-03">Phase 3 — Workspace and target management</a></li><li><a href="roadmap-phase-04.html" data-slug="roadmap-phase-04">Phase 4 — FolderHost Studio</a></li><li><a href="roadmap-phase-05.html" data-slug="roadmap-phase-05">Phase 5 — FolderHost Hub</a></li><li><a href="roadmap-phase-06.html" data-slug="roadmap-phase-06">Phase 6 — Developer and VPS tools</a></li><li><a href="roadmap-phase-07.html" data-slug="roadmap-phase-07">Phase 7 — Multi-agent collaboration</a></li><li><a href="roadmap-phase-08.html" data-slug="roadmap-phase-08">Phase 8 — Reliability and performance</a></li><li><a href="roadmap-phase-09.html" data-slug="roadmap-phase-09">Phase 9 — Production platform</a></li><li><a href="roadmap-phase-10.html" data-slug="roadmap-phase-10">Phase 10 — Mandatory independent audit</a></li><li><a href="roadmap-phase-11.html" data-slug="roadmap-phase-11">Phase 11 — Hub hardening</a></li><li><a href="roadmap-phase-12.html" data-slug="roadmap-phase-12">Phase 12 — MCP conformance</a></li><li><a href="roadmap-phase-13.html" data-slug="roadmap-phase-13">Phase 13 — Platform verification and Windows isolation</a></li><li><a href="roadmap-phase-14.html" data-slug="roadmap-phase-14">Phase 14 — Reliability gaps</a></li><li><a href="roadmap-phase-15.html" data-slug="roadmap-phase-15">Phase 15 — Documentation reconciliation and 2.0.0</a></li><li><a href="roadmap.html" data-slug="roadmap">FolderHost implementation pack</a></li><li><a href="roadmap-roadmap.html" data-slug="roadmap-roadmap">FolderHost — Master roadmap</a></li></ul>
+</div></nav>
+  <main class="content">
+    <p class="crumbs"><a href="index.html">folderhost</a> / docs</p>
+<article class="md"><h1>Long-running processes</h1>
+<p><code>POST /exec</code> waits for the command and kills its process tree when the request
+ends. That is right for a test run or a build and wrong for anything meant to
+keep running: <code>npm run dev</code>, <code>uvicorn</code>, a file watcher, a queue worker.
+Four routes cover that case (added in 1.3.0):</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Route</th>
+<th>Does</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>POST /spawn</code></td>
+<td>start a command detached, return at once</td>
+</tr>
+<tr>
+<td><code>POST /processes</code></td>
+<td>list the processes being tracked</td>
+</tr>
+<tr>
+<td><code>POST /kill</code></td>
+<td>stop one</td>
+</tr>
+<tr>
+<td><code>POST /logs</code></td>
+<td>read its output</td>
+</tr>
+</tbody></table></div>
+<p>Auth, the path jail and the environment rules match the rest of the API. A spawned
+process is <strong>not</strong> sandboxed, exactly like <code>/exec</code>; see <a href="#when-not-to-use-it">When not to use it</a>.</p>
+<h2>How it works</h2>
+<ul>
+<li>stdout and stderr go to a pipe that folderhost drains into a log file. The
+request returns immediately because nothing waits for the child, and the log
+stops growing at <code>FOLDERHOST_SPAWN_LOG_BYTES</code>: the surplus is read and thrown
+away so the child never blocks on a full pipe and the disk never fills.</li>
+<li>stdin is empty. The command cannot read from your terminal.</li>
+<li>The child gets its own process group: <code>CREATE_NEW_PROCESS_GROUP</code> on Windows,
+<code>start_new_session=True</code> on POSIX. It survives the request that started it,
+and Ctrl+C in the server&#39;s console does not reach it. <code>DETACHED_PROCESS</code> is
+deliberately not used: a detached process has no console and its redirected
+stdout never reaches the log.</li>
+<li><code>cwd</code> is jailed exactly like <code>/exec</code>, and the environment is built by the
+same rules: <code>HOME</code> and <code>TMPDIR</code> point into the jail, only a fixed whitelist of
+variables is passed through, and caller-supplied <code>env</code> cannot override
+<code>HOME</code>, <code>TMPDIR</code>, <code>TMP</code>, <code>TEMP</code>, <code>PWD</code> or <code>FOLDERHOST</code>.</li>
+<li>The log lives at <code>.folderhost/logs/&lt;id&gt;.log</code> inside the jail. The file API
+refuses <code>.folderhost</code> with <code>403</code>, so <code>/logs</code> is the only way to read it
+through the API.</li>
+<li>Tracked processes are killed when the server shuts down: a restart stops your
+dev server.</li>
+</ul>
+<h2>Worked example: a Next.js dev server</h2>
+<p>Start it. <code>cwd</code> is relative to the jail root.</p>
+<pre><code class="language-bash">curl -sS $URL/spawn -H &quot;Authorization: Bearer $TOKEN&quot; \
+  -H &quot;Content-Type: application/json&quot; \
+  -d &#39;{&quot;cmd&quot;:&quot;npm run dev&quot;,&quot;cwd&quot;:&quot;web&quot;,&quot;name&quot;:&quot;next-dev&quot;}&#39;
+</code></pre>
+<pre><code class="language-json">{&quot;id&quot;:&quot;4f9a1c07&quot;,&quot;pid&quot;:48123,&quot;name&quot;:&quot;next-dev&quot;,&quot;cmd&quot;:&quot;npm run dev&quot;,&quot;cwd&quot;:&quot;web&quot;,
+ &quot;started_at&quot;:1765000000.42,&quot;log&quot;:&quot;.folderhost/logs/4f9a1c07.log&quot;,&quot;running&quot;:true}
+</code></pre>
+<p>Read the log — the server prints its listening address there, not in the response.</p>
+<pre><code class="language-bash">curl -sS $URL/logs -H &quot;Authorization: Bearer $TOKEN&quot; \
+  -H &quot;Content-Type: application/json&quot; -d &#39;{&quot;id&quot;:&quot;4f9a1c07&quot;}&#39;
+</code></pre>
+<pre><code class="language-json">{&quot;id&quot;:&quot;4f9a1c07&quot;,&quot;content&quot;:&quot;  ready - started server on 0.0.0.0:3000\n&quot;,&quot;size&quot;:42,&quot;truncated&quot;:false}
+</code></pre>
+<p><code>/processes</code> lists it with <code>running: true</code> and a growing <code>age_s</code>. Stop it:</p>
+<pre><code class="language-bash">curl -sS $URL/kill -H &quot;Authorization: Bearer $TOKEN&quot; \
+  -H &quot;Content-Type: application/json&quot; -d &#39;{&quot;id&quot;:&quot;4f9a1c07&quot;}&#39;
+</code></pre>
+<pre><code class="language-json">{&quot;id&quot;:&quot;4f9a1c07&quot;,&quot;killed&quot;:true,&quot;running&quot;:false,&quot;exit_code&quot;:0}
+</code></pre>
+<h2><code>POST /spawn</code></h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Default</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>cmd</code></td>
+<td>string</td>
+<td><em>required</em></td>
+<td>run through the shell</td>
+</tr>
+<tr>
+<td><code>cwd</code></td>
+<td>string</td>
+<td><code>&quot;.&quot;</code></td>
+<td>jail-relative, jailed like <code>/exec</code></td>
+</tr>
+<tr>
+<td><code>name</code></td>
+<td>string | null</td>
+<td><code>null</code></td>
+<td>label for you and the agent; when omitted the server derives one from <code>cmd</code></td>
+</tr>
+<tr>
+<td><code>env</code></td>
+<td>object | null</td>
+<td><code>null</code></td>
+<td>extra variables; reserved names are ignored</td>
+</tr>
+</tbody></table></div>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>id</code></td>
+<td>string</td>
+<td>8 hex characters, used by the other three routes</td>
+</tr>
+<tr>
+<td><code>pid</code></td>
+<td>int</td>
+<td>process id of the child</td>
+</tr>
+<tr>
+<td><code>name</code></td>
+<td>string</td>
+<td>label for this process</td>
+</tr>
+<tr>
+<td><code>cmd</code></td>
+<td>string</td>
+<td>command as submitted</td>
+</tr>
+<tr>
+<td><code>cwd</code></td>
+<td>string</td>
+<td>jail-relative working directory</td>
+</tr>
+<tr>
+<td><code>started_at</code></td>
+<td>float</td>
+<td>unix seconds</td>
+</tr>
+<tr>
+<td><code>log</code></td>
+<td>string</td>
+<td><code>.folderhost/logs/&lt;id&gt;.log</code>, relative to the jail root</td>
+</tr>
+<tr>
+<td><code>running</code></td>
+<td>bool</td>
+<td><code>true</code> at this point</td>
+</tr>
+<tr>
+<td><code>ttl_s</code></td>
+<td>int | null</td>
+<td>seconds until the reaper stops it; <code>null</code> means no limit</td>
+</tr>
+<tr>
+<td><code>expired</code></td>
+<td>bool</td>
+<td><code>true</code> once the reaper has stopped it for running too long</td>
+</tr>
+<tr>
+<td><code>log_truncated</code></td>
+<td>bool</td>
+<td><code>true</code> once output was dropped at the log cap</td>
+</tr>
+</tbody></table></div>
+<pre><code class="language-bash">curl -sS $URL/spawn -H &quot;Authorization: Bearer $TOKEN&quot; \
+  -H &quot;Content-Type: application/json&quot; \
+  -d &#39;{&quot;cmd&quot;:&quot;uvicorn app:api --port 8000&quot;,&quot;cwd&quot;:&quot;service&quot;,&quot;name&quot;:&quot;api&quot;}&#39;
+</code></pre>
+<p>Errors: <code>400</code> empty <code>cmd</code>; <code>403</code> <code>cwd</code> outside the jail or inside <code>.folderhost</code>;
+<code>403</code> when spawning is disabled; <code>429</code> when the tracked-process cap is reached.</p>
+<h2><code>POST /processes</code></h2>
+<p>Body is <code>{}</code>.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>processes</code></td>
+<td>array</td>
+<td>one entry per tracked process</td>
+</tr>
+<tr>
+<td><code>processes[].id</code>, <code>.pid</code>, <code>.name</code>, <code>.cmd</code>, <code>.cwd</code>, <code>.log</code></td>
+<td>as in <code>/spawn</code></td>
+<td>same fields, same meaning</td>
+</tr>
+<tr>
+<td><code>processes[].started_at</code></td>
+<td>float</td>
+<td>unix seconds</td>
+</tr>
+<tr>
+<td><code>processes[].running</code></td>
+<td>bool</td>
+<td>still running</td>
+</tr>
+<tr>
+<td><code>processes[].exit_code</code></td>
+<td>int | null</td>
+<td><code>null</code> while running</td>
+</tr>
+<tr>
+<td><code>processes[].age_s</code></td>
+<td>int</td>
+<td>seconds since <code>started_at</code></td>
+</tr>
+<tr>
+<td><code>processes[].ttl_s</code></td>
+<td>int | null</td>
+<td>lifetime applied to this process</td>
+</tr>
+<tr>
+<td><code>processes[].expired</code></td>
+<td>bool</td>
+<td>stopped by the reaper rather than by <code>/kill</code></td>
+</tr>
+<tr>
+<td><code>processes[].log_truncated</code></td>
+<td>bool</td>
+<td>output was dropped at the log cap</td>
+</tr>
+<tr>
+<td><code>max</code></td>
+<td>int</td>
+<td>value of <code>FOLDERHOST_MAX_PROCESSES</code></td>
+</tr>
+<tr>
+<td><code>enabled</code></td>
+<td>bool</td>
+<td>whether <code>/spawn</code> is allowed</td>
+</tr>
+<tr>
+<td><code>ttl_s</code></td>
+<td>int | null</td>
+<td>default lifetime for new processes</td>
+</tr>
+<tr>
+<td><code>log_bytes</code></td>
+<td>int</td>
+<td>log cap for new processes</td>
+</tr>
+</tbody></table></div>
+<pre><code class="language-bash">curl -sS $URL/processes -H &quot;Authorization: Bearer $TOKEN&quot; \
+  -H &quot;Content-Type: application/json&quot; -d &#39;{}&#39;
+</code></pre>
+<pre><code class="language-json">{&quot;processes&quot;:[{&quot;id&quot;:&quot;4f9a1c07&quot;,&quot;pid&quot;:48123,&quot;name&quot;:&quot;next-dev&quot;,&quot;cmd&quot;:&quot;npm run dev&quot;,
+ &quot;cwd&quot;:&quot;web&quot;,&quot;started_at&quot;:1765000000.42,&quot;running&quot;:true,&quot;exit_code&quot;:null,
+ &quot;log&quot;:&quot;.folderhost/logs/4f9a1c07.log&quot;,&quot;age_s&quot;:93,&quot;ttl_s&quot;:3600,&quot;expired&quot;:false,
+ &quot;log_truncated&quot;:false}],&quot;max&quot;:5,&quot;enabled&quot;:true,&quot;ttl_s&quot;:3600,&quot;log_bytes&quot;:1048576}
+</code></pre>
+<p><code>/processes</code> keeps working when <code>FOLDERHOST_ALLOW_SPAWN=0</code>, so you can still
+see and stop what is already running.</p>
+<h2><code>POST /kill</code></h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Default</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>id</code></td>
+<td>string</td>
+<td><em>required</em></td>
+<td>id from <code>/spawn</code></td>
+</tr>
+<tr>
+<td><code>force</code></td>
+<td>bool</td>
+<td><code>false</code></td>
+<td>ask the process to stop first; <code>true</code> terminates it at once</td>
+</tr>
+</tbody></table></div>
+<p>Returns <code>{&quot;id&quot;,&quot;killed&quot;,&quot;running&quot;,&quot;exit_code&quot;}</code>: <code>killed</code> is whether this call
+stopped it, <code>running</code> is its state after the call, and <code>exit_code</code> is <code>null</code>
+when there is none yet.</p>
+<pre><code class="language-bash">curl -sS $URL/kill -H &quot;Authorization: Bearer $TOKEN&quot; \
+  -H &quot;Content-Type: application/json&quot; -d &#39;{&quot;id&quot;:&quot;4f9a1c07&quot;,&quot;force&quot;:true}&#39;
+</code></pre>
+<p>Errors: <code>404</code> unknown <code>id</code>.</p>
+<h2><code>POST /logs</code></h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Default</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>id</code></td>
+<td>string</td>
+<td><em>required</em></td>
+<td>id from <code>/spawn</code></td>
+</tr>
+<tr>
+<td><code>max_bytes</code></td>
+<td>int | null</td>
+<td><code>null</code></td>
+<td>bytes to return; <code>null</code> uses <code>FOLDERHOST_SPAWN_LOG_BYTES</code></td>
+</tr>
+<tr>
+<td><code>tail</code></td>
+<td>bool</td>
+<td><code>true</code></td>
+<td><code>true</code> returns the most recent output, <code>false</code> the start of the log</td>
+</tr>
+</tbody></table></div>
+<p>Returns <code>{&quot;id&quot;,&quot;content&quot;,&quot;size&quot;,&quot;truncated&quot;}</code>: <code>content</code> is the bytes requested,
+decoded as text, <code>size</code> is the size of the log in bytes, and <code>truncated</code> is
+<code>true</code> when the log is larger than the content returned.</p>
+<pre><code class="language-bash">curl -sS $URL/logs -H &quot;Authorization: Bearer $TOKEN&quot; \
+  -H &quot;Content-Type: application/json&quot; -d &#39;{&quot;id&quot;:&quot;4f9a1c07&quot;,&quot;max_bytes&quot;:4096}&#39;
+</code></pre>
+<p>Errors: <code>404</code> unknown <code>id</code>.</p>
+<h2>Configuration</h2>
+<p>All optional, all read at startup.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Variable</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>FOLDERHOST_ALLOW_SPAWN</code></td>
+<td><code>0</code></td>
+<td>set <code>1</code> to allow <code>/spawn</code>; the other three routes work either way</td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_MAX_PROCESSES</code></td>
+<td><code>5</code></td>
+<td>cap on simultaneously running spawns - a count of spawns, not of their children</td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_SPAWN_TTL</code></td>
+<td><code>3600</code></td>
+<td>seconds before the reaper stops a process; <code>0</code> disables the reaper</td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_SPAWN_LOG_BYTES</code></td>
+<td><code>1048576</code></td>
+<td>cap on one log file, and on one <code>/logs</code> read</td>
+</tr>
+</tbody></table></div>
+<p>Spawning is <strong>off by default</strong>. A spawned process outlives the request that
+started it and is not sandboxed, so it is opt-in: set <code>FOLDERHOST_ALLOW_SPAWN=1</code>
+in <code>.env</code> when you want a dev server to survive between calls.</p>
+<h2>Lifetime and limits</h2>
+<ul>
+<li>The registry is in memory. After a restart, processes started earlier are
+forgotten; they may still be running as orphans on your machine.</li>
+<li>Shutting the server down kills the tracked processes, so a restart stops your
+dev server. Start it again after the server is back.</li>
+<li>A process that has exited keeps its entry, with <code>running: false</code> and its
+<code>exit_code</code>, so you can read the log afterwards.</li>
+<li>A process is stopped when it has run longer than <code>FOLDERHOST_SPAWN_TTL</code>,
+whatever it is doing, and marked <code>expired</code>. An hour is the default; a dev
+server you still need is one <code>/spawn</code> call away.</li>
+<li>The log stops growing at <code>FOLDERHOST_SPAWN_LOG_BYTES</code>. Read it with
+<code>max_bytes</code> and <code>tail</code> rather than asking for the whole file each time.</li>
+<li>The process cap counts spawns, not their children, and a child that calls
+<code>setsid</code> escapes the group <code>/kill</code> signals. Neither cap is a security
+boundary; on Windows and macOS there is no sandbox behind them at all.</li>
+</ul>
+<h2>Screenshots and browser automation</h2>
+<p>A spawned dev server plus a headless browser is the cheapest way to check that a
+page actually renders. Chrome, Edge and Chromium all speak the same protocol, so
+a browser is usually already present. For a separate Chromium:</p>
+<pre><code class="language-powershell">winget install --id Chromium.Chromium
+</code></pre>
+<p>On macOS <code>brew install --cask chromium</code>, on Debian/Ubuntu
+<code>sudo apt install chromium</code>.</p>
+<p>Render one page to a PNG:</p>
+<pre><code class="language-json">{&quot;cmd&quot;: &quot;\&quot;C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe\&quot; --headless=new --disable-gpu --hide-scrollbars --window-size=1200,820 --user-data-dir=\&quot;C:\\Users\\me\\box\\.folderhost\\chrome\&quot; --screenshot=\&quot;C:\\Users\\me\\box\\shot.png\&quot; http://127.0.0.1:3000&quot;, &quot;cwd&quot;: &quot;.&quot;}
+</code></pre>
+<p>Give <code>--screenshot</code> and <code>--user-data-dir</code> <strong>absolute</strong> paths. Chrome resolves
+them against its own working directory rather than the request&#39;s, so a relative
+<code>--screenshot=shot.png</code> fails with <code>Access is denied. (0x5)</code>.</p>
+<p>The command exits when the image is written, so <code>/exec</code> is enough; <code>/spawn</code> is
+for the dev server the page is served from. Read the image back with
+<code>POST /read {&quot;path&quot;: &quot;shot.png&quot;, &quot;encoding&quot;: &quot;base64&quot;}</code>.</p>
+<p><code>--user-data-dir</code> points at <code>.folderhost/chrome</code> deliberately: the profile stays
+out of the folder listing, and the file API already refuses <code>.folderhost</code>, so it
+cannot be served by accident.</p>
+<h2>When not to use it</h2>
+<ul>
+<li><strong>One-shot commands belong in <code>/exec</code>.</strong> <code>npm install</code>, <code>pytest</code>, <code>git clone</code>: you want the exit code and the output in the response, not a log file
+to poll.</li>
+<li><strong>If you want a real jail, use the Docker image.</strong> A spawned process is not
+sandboxed, exactly like <code>/exec</code>. With <code>FOLDERHOST_SANDBOX=none</code> it has the
+rights of your user account, including everything outside the folder. The
+container is the only boundary that holds for long-running work.</li>
+<li><strong>Do not use it as a supervisor.</strong> There is no restart policy, no backoff and
+no supervision: if the process dies, nothing brings it back.</li>
+</ul>
+</article>
+    <footer class="foot">
+      <a href="https://github.com/chaudharyvivek1/folderhost/blob/main/docs/SPAWN.md">Edit docs/SPAWN.md on GitHub</a>
+      <span>·</span>
+      <a href="https://github.com/chaudharyvivek1/folderhost/tree/main/docs">All docs in the repository</a>
+    </footer>
+  </main>
+</div>
+<script src="site/site.js" defer></script>
+</body>
+</html>

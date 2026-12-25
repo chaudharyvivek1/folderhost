@@ -1,5 +1,7 @@
 # folderhost
 
+**Docs site:** <https://chaudharyvivek1.github.io/folderhost/> — every markdown file in this repository, rendered as a website (`docs/`).
+
 **Give a remote AI an API to exactly one folder on your machine — behind one password.**
 
 `folderhost` hosts a *folder*, not a PC. It is a small self-hosted HTTP API that

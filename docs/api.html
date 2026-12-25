@@ -1,0 +1,437 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>API reference · folderhost</title>
+<meta name="description" content="folderhost hosts a folder, not a PC: a small self-hosted HTTP API that exposes exactly one directory — run commands with it as the working directory, read and write files, with a password in front." />
+<link rel="stylesheet" href="site/site.css" />
+<script>try{var t=localStorage.getItem('docs-theme');document.documentElement.dataset.theme=(t==='light'||(!t&&matchMedia('(prefers-color-scheme: light)').matches))?'light':'dark';}catch(e){}</script>
+</head>
+<body data-page="api">
+<header class="top">
+  <a class="brand" href="index.html"><span class="dot"></span>folderhost</a>
+  <span class="tagline">Give a remote AI an API to exactly one folder on your machine — behind one password.</span>
+  <input id="q" type="search" placeholder="Filter pages…" aria-label="Filter pages" />
+  <a class="gh" href="https://github.com/chaudharyvivek1/folderhost" target="_blank" rel="noreferrer">GitHub ↗</a>
+  <button id="theme" type="button" aria-label="Toggle light and dark theme">◐</button>
+</header>
+<div class="layout">
+  <nav class="side" id="side"><div class="group" data-group="Home">
+  <p class="group-title">Home</p>
+  <ul><li><a href="docs-index.html" data-slug="docs-index">All pages</a></li><li><a href="index.html" data-slug="index">folderhost</a></li></ul>
+</div>
+<div class="group" data-group="docs">
+  <p class="group-title">Docs</p>
+  <ul><li><a href="ai-client.html" data-slug="ai-client">Plugging an AI into folderhost</a></li><li><a href="api.html" data-slug="api">API reference</a></li><li><a href="audit-1-17-0.html" data-slug="audit-1-17-0">Audit — 1.17.0</a></li><li><a href="audit-1-8-0.html" data-slug="audit-1-8-0">Phase 0 — baseline audit</a></li><li><a href="hub.html" data-slug="hub">The hub</a></li><li><a href="load-test.html" data-slug="load-test">Load and failure probe</a></li><li><a href="mcp.html" data-slug="mcp">MCP over HTTP</a></li><li><a href="multi-agent.html" data-slug="multi-agent">Several agents, one folder</a></li><li><a href="permissions.html" data-slug="permissions">Permissions</a></li><li><a href="phase-11-report.html" data-slug="phase-11-report">Phase 11 — verification report</a></li><li><a href="production.html" data-slug="production">Running it for real</a></li><li><a href="reliability.html" data-slug="reliability">Reliability</a></li><li><a href="spawn.html" data-slug="spawn">Long-running processes</a></li><li><a href="studio.html" data-slug="studio">FolderHost Studio</a></li><li><a href="tools.html" data-slug="tools">Developer tools</a></li><li><a href="workspaces.html" data-slug="workspaces">Workspaces</a></li></ul>
+</div>
+<div class="group" data-group="roadmap">
+  <p class="group-title">roadmap</p>
+  <ul><li><a href="roadmap-phase-00.html" data-slug="roadmap-phase-00">Phase 0 — Baseline audit</a></li><li><a href="roadmap-phase-01.html" data-slug="roadmap-phase-01">Phase 1 — Security hardening</a></li><li><a href="roadmap-phase-02.html" data-slug="roadmap-phase-02">Phase 2 — Universal AI integration</a></li><li><a href="roadmap-phase-03.html" data-slug="roadmap-phase-03">Phase 3 — Workspace and target management</a></li><li><a href="roadmap-phase-04.html" data-slug="roadmap-phase-04">Phase 4 — FolderHost Studio</a></li><li><a href="roadmap-phase-05.html" data-slug="roadmap-phase-05">Phase 5 — FolderHost Hub</a></li><li><a href="roadmap-phase-06.html" data-slug="roadmap-phase-06">Phase 6 — Developer and VPS tools</a></li><li><a href="roadmap-phase-07.html" data-slug="roadmap-phase-07">Phase 7 — Multi-agent collaboration</a></li><li><a href="roadmap-phase-08.html" data-slug="roadmap-phase-08">Phase 8 — Reliability and performance</a></li><li><a href="roadmap-phase-09.html" data-slug="roadmap-phase-09">Phase 9 — Production platform</a></li><li><a href="roadmap-phase-10.html" data-slug="roadmap-phase-10">Phase 10 — Mandatory independent audit</a></li><li><a href="roadmap-phase-11.html" data-slug="roadmap-phase-11">Phase 11 — Hub hardening</a></li><li><a href="roadmap-phase-12.html" data-slug="roadmap-phase-12">Phase 12 — MCP conformance</a></li><li><a href="roadmap-phase-13.html" data-slug="roadmap-phase-13">Phase 13 — Platform verification and Windows isolation</a></li><li><a href="roadmap-phase-14.html" data-slug="roadmap-phase-14">Phase 14 — Reliability gaps</a></li><li><a href="roadmap-phase-15.html" data-slug="roadmap-phase-15">Phase 15 — Documentation reconciliation and 2.0.0</a></li><li><a href="roadmap.html" data-slug="roadmap">FolderHost implementation pack</a></li><li><a href="roadmap-roadmap.html" data-slug="roadmap-roadmap">FolderHost — Master roadmap</a></li></ul>
+</div></nav>
+  <main class="content">
+    <p class="crumbs"><a href="index.html">folderhost</a> / docs</p>
+<article class="md"><h1>API reference</h1>
+<p>Base URL: <code>http://127.0.0.1:8787</code> locally, or your cloudflared hostname.
+Auth on every route except <code>/healthz</code>:</p>
+<pre><code>Authorization: Bearer &lt;FOLDERHOST_TOKEN&gt;
+# or
+X-Folderhost-Token: &lt;FOLDERHOST_TOKEN&gt;
+</code></pre>
+<p>All bodies are JSON. All paths are relative to <code>FOLDERHOST_ROOT</code>; absolute paths
+are accepted only when they resolve inside the root. Anything that escapes
+(including through a symlink) returns <code>403</code>.</p>
+<p>Swagger is off by default. Set <code>FOLDERHOST_DOCS=1</code> to serve <code>/docs</code> and
+<code>/openapi.json</code> — an unauthenticated schema is a free map of the API, so it is
+opt-in.</p>
+<hr>
+<h2><code>GET /</code></h2>
+<p>No auth. A one-line banner so a human who opens the URL in a browser is not
+confused: <code>{&quot;service&quot;:&quot;folderhost&quot;,&quot;ok&quot;:true,&quot;hint&quot;:&quot;...&quot;}</code>. The version is
+deliberately absent: an unauthenticated caller should not learn which build to
+attack. It is available behind the token at <code>/info</code>.</p>
+<h2><code>GET /healthz</code></h2>
+<p>No auth. <code>{&quot;ok&quot;: true, &quot;service&quot;: &quot;folderhost&quot;}</code> - nothing else, on purpose.</p>
+<h2><code>GET|POST /info</code></h2>
+<pre><code class="language-json">{&quot;version&quot;:&quot;1.19.0&quot;,&quot;root&quot;:&quot;/home/me/box&quot;,&quot;host&quot;:&quot;my-pc&quot;,&quot;platform&quot;:&quot;Linux 6.8&quot;,
+ &quot;python&quot;:&quot;3.12.3&quot;,&quot;cpu_count&quot;:16,&quot;disk&quot;:{&quot;total&quot;:...,&quot;free&quot;:...,&quot;used&quot;:...},
+ &quot;sandbox&quot;:&quot;none&quot;,&quot;elevated&quot;:false,&quot;isolation_note&quot;:&quot;running as a normal user account&quot;,&quot;isolated&quot;:false,&quot;sandbox_network&quot;:true,&quot;limits&quot;:{&quot;default_timeout&quot;:60,&quot;max_timeout&quot;:300,
+ &quot;max_output_bytes&quot;:262144,&quot;max_read_bytes&quot;:2097152,&quot;max_concurrency&quot;:2},
+ &quot;uptime_seconds&quot;:42}
+</code></pre>
+<h2><code>POST /exec</code></h2>
+<pre><code class="language-json">{&quot;cmd&quot;: &quot;pytest -q&quot;, &quot;cwd&quot;: &quot;.&quot;, &quot;timeout&quot;: 120, &quot;env&quot;: {&quot;FOO&quot;: &quot;bar&quot;}}
+</code></pre>
+<pre><code class="language-json">{&quot;exit_code&quot;:0,&quot;stdout&quot;:&quot;...&quot;,&quot;stderr&quot;:&quot;&quot;,&quot;duration_ms&quot;:1834,
+ &quot;timed_out&quot;:false,&quot;truncated&quot;:false,&quot;cwd&quot;:&quot;.&quot;,&quot;sandbox&quot;:&quot;none&quot;}
+</code></pre>
+<ul>
+<li><code>cmd</code> runs as <code>bash -lc &quot;&lt;cmd&gt;&quot;</code> (or <code>FOLDERHOST_SHELL</code>).</li>
+<li><code>timeout</code> is clamped to <code>FOLDERHOST_MAX_TIMEOUT</code>; on expiry the whole process
+group is killed and <code>timed_out</code> is <code>true</code>.</li>
+<li>Output is capped at <code>FOLDERHOST_MAX_OUTPUT</code> bytes per stream; beyond that
+<code>truncated</code> is <code>true</code> and the rest is discarded.</li>
+<li>At most <code>FOLDERHOST_MAX_CONCURRENCY</code> commands run at once; extra calls get
+<code>429</code>.</li>
+</ul>
+<h2><code>POST /spawn</code></h2>
+<pre><code class="language-json">{&quot;cmd&quot;: &quot;npm run dev&quot;, &quot;cwd&quot;: &quot;web&quot;, &quot;name&quot;: &quot;next-dev&quot;, &quot;env&quot;: {&quot;NODE_ENV&quot;: &quot;development&quot;}}
+</code></pre>
+<pre><code class="language-json">{&quot;id&quot;:&quot;4f9a1c07&quot;,&quot;pid&quot;:48123,&quot;name&quot;:&quot;next-dev&quot;,&quot;cmd&quot;:&quot;npm run dev&quot;,&quot;cwd&quot;:&quot;web&quot;,
+ &quot;started_at&quot;:1765000000.42,&quot;log&quot;:&quot;.folderhost/logs/4f9a1c07.log&quot;,&quot;running&quot;:true}
+</code></pre>
+<ul>
+<li>Starts <code>cmd</code> detached and returns at once. stdout and stderr go to
+<code>.folderhost/logs/&lt;id&gt;.log</code>, never to a pipe; stdin is empty.</li>
+<li><code>cwd</code> is jailed like <code>/exec</code> and the environment rules are the same: <code>env</code>
+cannot override <code>HOME</code>, <code>TMPDIR</code>, <code>TMP</code>, <code>TEMP</code>, <code>PWD</code> or <code>FOLDERHOST</code>.</li>
+<li>Tracked processes are killed when the server shuts down; the registry is in
+memory, so a restart forgets them.</li>
+<li><code>400</code> empty <code>cmd</code>; <code>403</code> <code>cwd</code> outside the jail or inside <code>.folderhost</code>, or
+spawning disabled (<code>FOLDERHOST_ALLOW_SPAWN=0</code>); <code>429</code> when
+<code>FOLDERHOST_MAX_PROCESSES</code> is reached.</li>
+</ul>
+<h2><code>POST /processes</code></h2>
+<pre><code class="language-json">{}
+</code></pre>
+<pre><code class="language-json">{&quot;processes&quot;:[{&quot;id&quot;:&quot;4f9a1c07&quot;,&quot;pid&quot;:48123,&quot;name&quot;:&quot;next-dev&quot;,&quot;cmd&quot;:&quot;npm run dev&quot;,
+ &quot;cwd&quot;:&quot;web&quot;,&quot;started_at&quot;:1765000000.42,&quot;running&quot;:true,&quot;exit_code&quot;:null,
+ &quot;log&quot;:&quot;.folderhost/logs/4f9a1c07.log&quot;,&quot;age_s&quot;:93}],&quot;max&quot;:5,&quot;enabled&quot;:true}
+</code></pre>
+<p><code>age_s</code> is seconds since <code>started_at</code>. Works with spawning disabled, so you can
+still see and kill what is running.</p>
+<h2><code>POST /kill</code></h2>
+<p><code>{&quot;id&quot;: &quot;4f9a1c07&quot;, &quot;force&quot;: false}</code> →
+<code>{&quot;id&quot;:&quot;4f9a1c07&quot;,&quot;killed&quot;:true,&quot;running&quot;:false,&quot;exit_code&quot;:0}</code>
+<code>force: true</code> terminates at once; the default asks the process to stop first.
+<code>404</code> for an unknown <code>id</code>.</p>
+<h2><code>POST /logs</code></h2>
+<p><code>{&quot;id&quot;: &quot;4f9a1c07&quot;, &quot;max_bytes&quot;: 4096, &quot;tail&quot;: true}</code>
+Returns <code>{&quot;id&quot;,&quot;content&quot;,&quot;size&quot;,&quot;truncated&quot;}</code>. <code>tail</code> returns the most recent
+output; <code>max_bytes</code> defaults to <code>FOLDERHOST_SPAWN_LOG_BYTES</code>. <code>404</code> for an
+unknown <code>id</code>.</p>
+<h2><code>GET /ui</code></h2>
+<p>No auth: one self-contained HTML page, the floating approval widget. A browser
+hitting <code>/</code> is redirected here. The page asks for the token once and keeps it in
+<code>localStorage</code>. Disable with <code>FOLDERHOST_UI=0</code> (returns <code>404</code>).</p>
+<h2><code>POST /approvals</code></h2>
+<pre><code class="language-json">{}
+</code></pre>
+<pre><code class="language-json">{&quot;pending&quot;:[{&quot;id&quot;:&quot;6a32eda0&quot;,&quot;route&quot;:&quot;spawn&quot;,&quot;summary&quot;:&quot;npm run dev  (cwd .)&quot;,
+             &quot;ip&quot;:&quot;203.0.113.7&quot;,&quot;created_at&quot;:1765000000.0,&quot;age_s&quot;:1.5,
+             &quot;expires_in_s&quot;:119}],
+ &quot;rules&quot;:{&quot;enabled&quot;:true,&quot;approve_routes&quot;:[&quot;spawn&quot;,&quot;delete&quot;],&quot;timeout_s&quot;:120,
+          &quot;default&quot;:&quot;deny&quot;,&quot;allow_cmds&quot;:[],&quot;deny_cmds&quot;:[],&quot;allowed_ips&quot;:[]},
+ &quot;roles&quot;:{&quot;developer&quot;:[&quot;exec&quot;,&quot;process&quot;,&quot;read&quot;,&quot;write&quot;],&quot;owner&quot;:[&quot;approve&quot;,&quot;delete&quot;,
+          &quot;exec&quot;,&quot;process&quot;,&quot;read&quot;,&quot;write&quot;],&quot;operator&quot;:[&quot;delete&quot;,&quot;exec&quot;,&quot;process&quot;,
+          &quot;read&quot;,&quot;write&quot;],&quot;viewer&quot;:[&quot;read&quot;]},
+ &quot;identities&quot;:[{&quot;name&quot;:&quot;alice&quot;,&quot;role&quot;:&quot;developer&quot;,&quot;capabilities&quot;:[&quot;exec&quot;,&quot;process&quot;,
+                &quot;read&quot;,&quot;write&quot;]}]}
+</code></pre>
+<p><code>enabled</code> is the field to trust: a server with approvals switched off still
+reports the rules it <em>would</em> apply. <code>roles</code> and <code>identities</code> are names and
+capabilities only - a token never leaves the server.</p>
+<p>A route the caller&#39;s role cannot reach answers <code>403</code> with a detail like
+<code>&quot;alice (viewer) cannot write&quot;</code>.</p>
+<h2><code>POST /decide</code></h2>
+<pre><code class="language-json">{&quot;id&quot;: &quot;6a32eda0&quot;, &quot;allow&quot;: true}
+</code></pre>
+<pre><code class="language-json">{&quot;id&quot;:&quot;6a32eda0&quot;,&quot;allow&quot;:true,&quot;applied&quot;:true}
+</code></pre>
+<p><code>403</code> when the caller&#39;s address is not in <code>FOLDERHOST_APPROVAL_IPS</code>. <code>applied: false</code> means the request had already timed out or been answered.</p>
+<h2><code>POST /lock</code></h2>
+<pre><code class="language-json">{&quot;path&quot;: &quot;src&quot;, &quot;ttl_s&quot;: 300, &quot;note&quot;: &quot;running tests&quot;}
+</code></pre>
+<pre><code class="language-json">{&quot;path&quot;:&quot;src&quot;,&quot;agent&quot;:&quot;alice&quot;,&quot;note&quot;:&quot;running tests&quot;,&quot;created_at&quot;:1765000000.0,
+ &quot;expires_in_s&quot;:300,&quot;ttl_s&quot;:300}
+</code></pre>
+<p>A lock on a folder covers everything under it. <code>423</code> if another agent holds a
+covering lock; the holder can refresh its own. Locks resolve lexically, so a
+symlink can be locked without following it.</p>
+<h2><code>POST /unlock</code></h2>
+<pre><code class="language-json">{&quot;path&quot;: &quot;src&quot;}
+</code></pre>
+<pre><code class="language-json">{&quot;path&quot;:&quot;src&quot;,&quot;released&quot;:true}
+</code></pre>
+<p><code>released: false</code> means the lock belongs to somebody else, or there was none.</p>
+<h2><code>POST /locks</code></h2>
+<pre><code class="language-json">{}
+</code></pre>
+<pre><code class="language-json">{&quot;locks&quot;:[{&quot;path&quot;:&quot;src&quot;,&quot;agent&quot;:&quot;alice&quot;,&quot;note&quot;:&quot;running tests&quot;,
+           &quot;created_at&quot;:1765000000.0,&quot;expires_in_s&quot;:212,&quot;ttl_s&quot;:300}],
+ &quot;enabled&quot;:true,&quot;ttl_s&quot;:300,&quot;agent&quot;:&quot;bob&quot;}
+</code></pre>
+<h2><code>POST /uploads</code> · <code>/uploads/chunk</code> · <code>/uploads/stat</code> · <code>/uploads/finish</code> · <code>/uploads/abort</code> · <code>/uploads/pending</code></h2>
+<p>A resumable upload that cannot interleave with another agent&#39;s.</p>
+<pre><code class="language-json">{&quot;path&quot;: &quot;build.zip&quot;, &quot;size&quot;: 1048576, &quot;sha256&quot;: &quot;9f2c…&quot;}   → {&quot;upload_id&quot;:&quot;…&quot;,&quot;offset&quot;:0}
+{&quot;upload_id&quot;: &quot;…&quot;, &quot;offset&quot;: 0, &quot;data&quot;: &quot;&lt;base64&gt;&quot;}          → {&quot;received&quot;:262144,&quot;complete&quot;:false}
+{&quot;upload_id&quot;: &quot;…&quot;}                                            → {&quot;path&quot;:&quot;build.zip&quot;,&quot;bytes&quot;:1048576,&quot;sha256&quot;:&quot;9f2c…&quot;}
+</code></pre>
+<p>A chunk whose <code>offset</code> does not match what is on disk is <code>409</code> naming both
+numbers; a size or hash mismatch at <code>finish</code> leaves the destination untouched.
+The file appears at its path exactly once, by <code>os.replace</code>, after it verifies.
+<code>/uploads/stat</code> says how far an interrupted upload got; <code>/uploads/pending</code>
+lists what a restart left behind. <code>FOLDERHOST_UPLOADS=0</code> turns the whole thing
+off.</p>
+<h2><code>POST /audit</code></h2>
+<pre><code class="language-json">{&quot;lines&quot;: 200, &quot;action&quot;: &quot;exec&quot;}
+</code></pre>
+<pre><code class="language-json">{&quot;entries&quot;:[{&quot;ts&quot;:&quot;2026-12-14T10:00:00+0530&quot;,&quot;action&quot;:&quot;exec&quot;,&quot;ip&quot;:&quot;203.0.113.7&quot;,
+             &quot;agent&quot;:&quot;alice&quot;,&quot;role&quot;:&quot;developer&quot;,&quot;cmd&quot;:&quot;npm test&quot;,&quot;exit_code&quot;:1}],
+ &quot;enabled&quot;:true,&quot;path&quot;:&quot;D:/box/.folderhost/audit.log&quot;}
+</code></pre>
+<p>The tail of the audit log, newest last. Owner-only: it is the record of what
+everybody did, and a command line is not something every role needs. <code>enabled</code>
+is <code>false</code> when <code>FOLDERHOST_AUDIT_LOG</code> is unset.</p>
+<h2><code>GET /studio</code></h2>
+<p>No auth. The dashboard — file tree, editor, command runner, approvals,
+processes, trash and audit — as one self-contained page. It asks for the token
+itself and keeps it in <code>localStorage</code>.</p>
+<h2><code>POST /workspaces</code></h2>
+<pre><code class="language-json">{}
+</code></pre>
+<pre><code class="language-json">{&quot;workspaces&quot;:[{&quot;id&quot;:&quot;app&quot;,&quot;label&quot;:&quot;My app&quot;,&quot;root&quot;:&quot;D:/projects/app&quot;,
+                &quot;role&quot;:&quot;developer&quot;,&quot;capabilities&quot;:[&quot;exec&quot;,&quot;process&quot;,&quot;read&quot;,&quot;write&quot;]},
+               {&quot;id&quot;:&quot;nginx&quot;,&quot;label&quot;:&quot;nginx config&quot;,&quot;root&quot;:&quot;C:/nginx/conf&quot;,
+                &quot;role&quot;:&quot;viewer&quot;,&quot;capabilities&quot;:[&quot;read&quot;]}],
+ &quot;default&quot;:&quot;app&quot;,&quot;current&quot;:&quot;app&quot;,&quot;skipped&quot;:[]}
+</code></pre>
+<p>Every route honours <code>X-Folderhost-Workspace: &lt;id&gt;</code>; no header means the default.
+An unknown id is <code>400</code> with the real ids in the detail.</p>
+<h2><code>POST /mcp</code></h2>
+<p>JSON-RPC 2.0 over Streamable HTTP. One message per POST.</p>
+<pre><code class="language-json">{&quot;jsonrpc&quot;:&quot;2.0&quot;,&quot;id&quot;:1,&quot;method&quot;:&quot;tools/call&quot;,
+ &quot;params&quot;:{&quot;name&quot;:&quot;read_file&quot;,&quot;arguments&quot;:{&quot;path&quot;:&quot;src/app.py&quot;}}}
+</code></pre>
+<pre><code class="language-json">{&quot;jsonrpc&quot;:&quot;2.0&quot;,&quot;id&quot;:1,&quot;result&quot;:{&quot;content&quot;:[{&quot;type&quot;:&quot;text&quot;,&quot;text&quot;:&quot;{\&quot;path\&quot;:\&quot;src/app.py\&quot;,…}&quot;}]}}
+</code></pre>
+<p><code>202</code> with no body for a notification. <code>GET /mcp</code> is <code>405</code> with <code>Allow: POST, DELETE</code>
+— there is no event stream. <code>DELETE /mcp</code> is <code>204</code>. Full reference:
+<a href="mcp.html">docs/MCP.md</a>.</p>
+<h2><code>POST /oauth/token</code></h2>
+<p>Client credentials only, form-encoded or JSON.</p>
+<pre><code class="language-bash">-d grant_type=client_credentials -d client_id=cursor-agent -d client_secret=…
+</code></pre>
+<pre><code class="language-json">{&quot;access_token&quot;:&quot;fh_…&quot;,&quot;token_type&quot;:&quot;Bearer&quot;,&quot;expires_in&quot;:3600,&quot;scope&quot;:&quot;developer&quot;}
+</code></pre>
+<p><code>400 unsupported_grant_type</code>, <code>401 invalid_client</code>, <code>404</code> when no clients are
+configured.</p>
+<h2><code>GET /oauth/authorize</code></h2>
+<p>The consent step for clients that cannot use client credentials. Query
+parameters: <code>response_type=code</code>, <code>client_id</code>, <code>redirect_uri</code>, <code>code_challenge</code>,
+<code>code_challenge_method=S256</code>, <code>state</code>. The request goes to the approval gate —
+a human clicks Allow — and the answer is a <code>302</code> to the redirect URI with a
+single-use <code>code</code> that lives 60 seconds. Every failure redirects with
+<code>error</code>/<code>error_description</code> (<code>invalid_request</code>, <code>unsupported_response_type</code>,
+<code>access_denied</code>) rather than rendering a JSON error into a browser.</p>
+<p>Then exchange it:</p>
+<pre><code class="language-json">{&quot;grant_type&quot;:&quot;authorization_code&quot;,&quot;code&quot;:&quot;…&quot;,&quot;code_verifier&quot;:&quot;…&quot;,
+ &quot;redirect_uri&quot;:&quot;https://client.example.com/cb&quot;,&quot;client_id&quot;:&quot;cursor-agent&quot;}
+</code></pre>
+<p>A replay, an expired code, a wrong verifier or a mismatched redirect is
+<code>invalid_grant</code>; the code is burnt on any exchange attempt.</p>
+<h2><code>GET /.well-known/oauth-authorization-server</code></h2>
+<pre><code class="language-json">{&quot;issuer&quot;:&quot;https://box.example.com&quot;,&quot;token_endpoint&quot;:&quot;https://box.example.com/oauth/token&quot;,
+ &quot;grant_types_supported&quot;:[&quot;client_credentials&quot;],&quot;scopes_supported&quot;:[&quot;developer&quot;,&quot;operator&quot;,&quot;owner&quot;,&quot;viewer&quot;]}
+</code></pre>
+<h2><code>POST /tokens</code></h2>
+<pre><code class="language-json">{}
+</code></pre>
+<pre><code class="language-json">{&quot;identities&quot;:[{&quot;name&quot;:&quot;alice&quot;,&quot;role&quot;:&quot;developer&quot;,
+                &quot;capabilities&quot;:[&quot;exec&quot;,&quot;process&quot;,&quot;read&quot;,&quot;write&quot;],
+                &quot;issued_at&quot;:1765000000.0,&quot;expires_at&quot;:1765003600.0,
+                &quot;expires_in_s&quot;:3540}],
+ &quot;revoked&quot;:[],&quot;ttl_s&quot;:3600,&quot;expires_in_s&quot;:3540}
+</code></pre>
+<p>Names, roles and capabilities only — a token never leaves the server.</p>
+<h2><code>POST /revoke</code></h2>
+<pre><code class="language-json">{&quot;name&quot;: &quot;alice&quot;}
+</code></pre>
+<pre><code class="language-json">{&quot;name&quot;:&quot;alice&quot;,&quot;revoked&quot;:true,&quot;revoked_now&quot;:[&quot;alice&quot;]}
+</code></pre>
+<p>Kills one token immediately, without a restart. Every other token keeps working.
+<code>404</code> for a name that does not exist; repeating a revoke is a no-op that still
+answers <code>200</code>.</p>
+<h2><code>POST /running</code></h2>
+<pre><code class="language-json">{}
+</code></pre>
+<pre><code class="language-json">{&quot;running&quot;:[{&quot;id&quot;:&quot;a1b2c3d4&quot;,&quot;cmd&quot;:&quot;npm run build&quot;,&quot;cwd&quot;:&quot;web&quot;,&quot;agent&quot;:&quot;alice&quot;,
+             &quot;started_at&quot;:1765000000.0,&quot;timeout_s&quot;:300,&quot;ip&quot;:&quot;203.0.113.7&quot;,
+             &quot;age_s&quot;:42.1}],
+ &quot;max_concurrency&quot;:2}
+</code></pre>
+<p><code>/processes</code> lists spawns; this lists <code>/exec</code> calls that are executing right
+now. A caller that disconnects has its command cancelled, so the slot is not
+held by a request nobody is waiting for.</p>
+<h2><code>POST /jobs</code> · <code>/jobs/list</code> · <code>/jobs/claim</code> · <code>/jobs/complete</code> · <code>/jobs/fail</code> · <code>/jobs/release</code></h2>
+<p>A queue that survives a restart, in <code>.folderhost/jobs.json</code>.</p>
+<pre><code class="language-json">{&quot;title&quot;:&quot;build web&quot;,&quot;payload&quot;:{&quot;dir&quot;:&quot;web&quot;}}
+{&quot;lease_s&quot;:600}
+{&quot;id&quot;:&quot;…&quot;,&quot;result&quot;:{&quot;ok&quot;:true}}
+{&quot;id&quot;:&quot;…&quot;,&quot;error&quot;:&quot;tests failed&quot;,&quot;retry&quot;:true}
+</code></pre>
+<p>A claim is a lease in seconds; when it runs out the job returns to the queue.
+<code>attempts</code> counts how many times it has been taken. See
+<a href="multi-agent.html">docs/MULTI-AGENT.md</a>.</p>
+<h2><code>POST /tools</code> · <code>POST /tool</code></h2>
+<p>The closed catalogue of developer tools, and a way to run one.</p>
+<pre><code class="language-json">{&quot;name&quot;:&quot;git.status&quot;}
+{&quot;name&quot;:&quot;git.diff&quot;,&quot;args&quot;:{&quot;path&quot;:&quot;src/app.py&quot;}}
+</code></pre>
+<p><code>POST /tools</code> lists every tool with <code>kind</code>, <code>available</code> and a <code>reason</code> when the
+binary is missing. A <code>mutate</code> tool needs <code>exec</code> <strong>and</strong> the approval gate. See
+<a href="tools.html">docs/TOOLS.md</a>.</p>
+<h2><code>POST /orphans</code></h2>
+<pre><code class="language-json">{&quot;orphans&quot;:[{&quot;id&quot;:&quot;9be9dc64&quot;,&quot;pid&quot;:53552,&quot;name&quot;:&quot;next-dev&quot;,&quot;alive&quot;:true}],
+ &quot;note&quot;:&quot;nothing is killed automatically: a reused pid would make that a way to kill an unrelated process&quot;}
+</code></pre>
+<h2><code>POST /backup</code> · <code>/backups</code> · <code>/backup/delete</code></h2>
+<pre><code class="language-json">{&quot;name&quot;:&quot;20261214-120243-b86f.tar.gz&quot;,&quot;bytes&quot;:184320,&quot;files&quot;:412,&quot;duration_ms&quot;:180}
+</code></pre>
+<p>A tar.gz of the workspace in <code>.folderhost/backups/</code>, skipping <code>.git</code>,
+<code>node_modules</code> and <code>.folderhost</code>, pruned to <code>FOLDERHOST_BACKUP_KEEP</code>. A copy, not
+a backup strategy. See <a href="reliability.html">docs/RELIABILITY.md</a>.</p>
+<h2><code>POST /quota</code></h2>
+<pre><code class="language-json">{&quot;free_bytes&quot;:63825068032,&quot;floor_bytes&quot;:524288000,&quot;ok&quot;:true}
+</code></pre>
+<p><code>/write</code>, <code>/patch</code> and <code>/spawn</code> answer <code>507</code> below the floor.</p>
+<h2><code>POST /read</code></h2>
+<pre><code class="language-json">{&quot;path&quot;: &quot;src/app.py&quot;, &quot;offset&quot;: 0, &quot;max_bytes&quot;: 65536, &quot;encoding&quot;: &quot;utf-8&quot;}
+</code></pre>
+<p>Returns <code>{&quot;path&quot;,&quot;size&quot;,&quot;offset&quot;,&quot;truncated&quot;,&quot;encoding&quot;,&quot;content&quot;}</code>.
+<code>encoding: &quot;base64&quot;</code> for binary files.</p>
+<h2><code>POST /write</code></h2>
+<pre><code class="language-json">{&quot;path&quot;: &quot;src/new.py&quot;, &quot;content&quot;: &quot;...&quot;, &quot;append&quot;: false, &quot;create_dirs&quot;: true,
+ &quot;encoding&quot;: &quot;utf-8&quot;}
+</code></pre>
+<p>Returns <code>{&quot;path&quot;,&quot;bytes_written&quot;,&quot;append&quot;}</code>. Size limit <code>FOLDERHOST_MAX_FILE_WRITE</code>.</p>
+<h2><code>POST /patch</code></h2>
+<pre><code class="language-json">{&quot;path&quot;: &quot;src/app.py&quot;, &quot;old&quot;: &quot;return a - b&quot;, &quot;new&quot;: &quot;return a + b&quot;, &quot;count&quot;: 1}
+</code></pre>
+<p>Replaces exact text and refuses to guess. <code>409</code> when <code>old</code> is absent, or when it
+appears more often than <code>count</code> allows and <code>count</code> is not <code>0</code>. Optional
+<code>if_mtime_ns</code> gives the same optimistic check as <code>/write</code>.</p>
+<pre><code class="language-json">{&quot;path&quot;:&quot;src/app.py&quot;,&quot;replacements&quot;:1,&quot;bytes_written&quot;:31,&quot;mtime_ns&quot;:1765000000123456789}
+</code></pre>
+<h2><code>POST /stat</code></h2>
+<pre><code class="language-json">{&quot;path&quot;: &quot;src/app.py&quot;}
+</code></pre>
+<pre><code class="language-json">{&quot;path&quot;:&quot;src/app.py&quot;,&quot;exists&quot;:true,&quot;is_dir&quot;:false,&quot;is_file&quot;:true,
+ &quot;symlink&quot;:false,&quot;size&quot;:31,&quot;mtime&quot;:1765000000,&quot;mtime_ns&quot;:1765000000123456789}
+</code></pre>
+<h2><code>POST /trash</code></h2>
+<pre><code class="language-json">{}
+</code></pre>
+<pre><code class="language-json">{&quot;entries&quot;:[{&quot;id&quot;:&quot;20261213-184233-a1b2c3&quot;,&quot;path&quot;:&quot;src&quot;,&quot;kind&quot;:&quot;dir&quot;,&quot;bytes&quot;:18432,
+             &quot;files&quot;:12,&quot;agent&quot;:&quot;alice&quot;,&quot;deleted_at&quot;:1765000000.0,&quot;age_s&quot;:42.1}],
+ &quot;enabled&quot;:true,&quot;bytes&quot;:18432}
+</code></pre>
+<h2><code>POST /restore</code></h2>
+<pre><code class="language-json">{&quot;id&quot;: &quot;20261213-184233-a1b2c3&quot;, &quot;overwrite&quot;: false}
+</code></pre>
+<pre><code class="language-json">{&quot;id&quot;:&quot;20261213-184233-a1b2c3&quot;,&quot;path&quot;:&quot;src&quot;,&quot;restored&quot;:true}
+</code></pre>
+<p><code>409</code> when something lives at that path again and <code>overwrite</code> is false.</p>
+<h2><code>POST /purge</code></h2>
+<pre><code class="language-json">{&quot;id&quot;: &quot;20261213-184233-a1b2c3&quot;}
+</code></pre>
+<p>or <code>{&quot;all&quot;: true}</code>. The only irreversible route in the API.</p>
+<h2><code>POST /history</code></h2>
+<pre><code class="language-json">{&quot;path&quot;: &quot;src/app.py&quot;}
+</code></pre>
+<pre><code class="language-json">{&quot;path&quot;:&quot;src/app.py&quot;,&quot;versions&quot;:[{&quot;id&quot;:&quot;1765000000123456789&quot;,&quot;bytes&quot;:31,
+  &quot;saved_at&quot;:1765000000.0,&quot;agent&quot;:&quot;alice&quot;}],&quot;enabled&quot;:true,&quot;keep&quot;:10}
+</code></pre>
+<h2><code>POST /revert</code></h2>
+<pre><code class="language-json">{&quot;path&quot;: &quot;src/app.py&quot;, &quot;id&quot;: &quot;1765000000123456789&quot;}
+</code></pre>
+<pre><code class="language-json">{&quot;path&quot;:&quot;src/app.py&quot;,&quot;reverted_to&quot;:&quot;1765000000123456789&quot;,&quot;bytes&quot;:31}
+</code></pre>
+<p>The revert snapshots what it replaced, so it can itself be reverted.</p>
+<h2><code>POST /list</code></h2>
+<pre><code class="language-json">{&quot;path&quot;: &quot;.&quot;, &quot;depth&quot;: 2, &quot;show_hidden&quot;: true}
+</code></pre>
+<pre><code class="language-json">{&quot;path&quot;:&quot;.&quot;,&quot;count&quot;:3,&quot;truncated&quot;:false,&quot;entries&quot;:[
+ {&quot;name&quot;:&quot;src&quot;,&quot;path&quot;:&quot;src&quot;,&quot;type&quot;:&quot;dir&quot;,&quot;size&quot;:0,&quot;mtime&quot;:1730000000,&quot;symlink&quot;:false}]}
+</code></pre>
+<h2><code>POST /mkdir</code></h2>
+<p><code>{&quot;path&quot;: &quot;build&quot;, &quot;parents&quot;: true}</code> → <code>{&quot;path&quot;,&quot;created&quot;:true}</code></p>
+<h2><code>POST /move</code></h2>
+<p><code>{&quot;src&quot;: &quot;a.txt&quot;, &quot;dst&quot;: &quot;archive/a.txt&quot;, &quot;overwrite&quot;: false}</code></p>
+<h2><code>POST /delete</code></h2>
+<p><code>{&quot;path&quot;: &quot;build&quot;, &quot;recursive&quot;: true}</code>. The root itself can never be deleted.
+Disable the route entirely with <code>FOLDERHOST_ALLOW_DELETE=0</code>.</p>
+<h2><code>GET|POST /selftest</code></h2>
+<p>Runs two probes from inside a command and lets the host judge them:</p>
+<pre><code class="language-json">{&quot;sandbox&quot;:&quot;bwrap&quot;,&quot;confined&quot;:true,
+ &quot;checks&quot;:[{&quot;probe&quot;:&quot;read_outside&quot;,&quot;confined&quot;:true,&quot;detail&quot;:&quot;cat folderhost-probe-….secret&quot;},
+           {&quot;probe&quot;:&quot;write_outside&quot;,&quot;confined&quot;:true,&quot;detail&quot;:&quot;echo pwned &gt; ….written (exit 1)&quot;}],
+ &quot;note&quot;:&quot;Commands are confined to the folder.&quot;}
+</code></pre>
+<p><code>confined: false</code> with <code>sandbox: &quot;none&quot;</code> is the honest answer for an
+unsandboxed server, not a failure. Use it after every config change.</p>
+<h2><code>POST /search</code></h2>
+<pre><code class="language-json">{&quot;pattern&quot;: &quot;TODO&quot;, &quot;path&quot;: &quot;.&quot;, &quot;glob&quot;: &quot;*.py&quot;, &quot;regex&quot;: false,
+ &quot;ignore_case&quot;: true, &quot;max_results&quot;: 200}
+</code></pre>
+<pre><code class="language-json">{&quot;pattern&quot;:&quot;TODO&quot;,&quot;count&quot;:2,&quot;hits&quot;:[{&quot;path&quot;:&quot;src/a.py&quot;,&quot;line&quot;:12,&quot;text&quot;:&quot;# TODO: fix&quot;}],
+ &quot;scanned&quot;:812,&quot;skipped_outside&quot;:0,&quot;truncated&quot;:false}
+</code></pre>
+<hr>
+<h2>Errors</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Status</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>400</td>
+<td>Bad request / not a directory / not empty</td>
+</tr>
+<tr>
+<td>401</td>
+<td>Missing or wrong token</td>
+</tr>
+<tr>
+<td>403</td>
+<td>Path outside the jail, inside <code>.folderhost</code>, delete disabled, spawning disabled, or address not in <code>FOLDERHOST_ALLOW_IPS</code></td>
+</tr>
+<tr>
+<td>404</td>
+<td>Path does not exist</td>
+</tr>
+<tr>
+<td>409</td>
+<td>Destination exists, a stale <code>if_mtime</code> / <code>if_mtime_ns</code>, or a <code>/patch</code> that matched nothing or matched too often</td>
+</tr>
+<tr>
+<td>413</td>
+<td>Content too large (also returned before parsing, for an oversized <code>Content-Length</code>)</td>
+</tr>
+<tr>
+<td>429</td>
+<td>Too many failed tokens, server busy, or the spawn cap is reached</td>
+</tr>
+<tr>
+<td>423</td>
+<td>Locked by another agent (<code>/write</code>, <code>/patch</code>, <code>/delete</code>, <code>/move</code>)</td>
+</tr>
+<tr>
+<td>500</td>
+<td>Server-side failure (e.g. bwrap missing)</td>
+</tr>
+</tbody></table></div>
+<p>Error bodies look like <code>{&quot;detail&quot;: &quot;path is outside the jail: ../secret&quot;}</code>.</p>
+</article>
+    <footer class="foot">
+      <a href="https://github.com/chaudharyvivek1/folderhost/blob/main/docs/API.md">Edit docs/API.md on GitHub</a>
+      <span>·</span>
+      <a href="https://github.com/chaudharyvivek1/folderhost/tree/main/docs">All docs in the repository</a>
+    </footer>
+  </main>
+</div>
+<script src="site/site.js" defer></script>
+</body>
+</html>

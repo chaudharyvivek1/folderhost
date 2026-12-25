@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Several agents, one folder · folderhost</title>
+<meta name="description" content="folderhost hosts a folder, not a PC: a small self-hosted HTTP API that exposes exactly one directory — run commands with it as the working directory, read and write files, with a password in front." />
+<link rel="stylesheet" href="site/site.css" />
+<script>try{var t=localStorage.getItem('docs-theme');document.documentElement.dataset.theme=(t==='light'||(!t&&matchMedia('(prefers-color-scheme: light)').matches))?'light':'dark';}catch(e){}</script>
+</head>
+<body data-page="multi-agent">
+<header class="top">
+  <a class="brand" href="index.html"><span class="dot"></span>folderhost</a>
+  <span class="tagline">Give a remote AI an API to exactly one folder on your machine — behind one password.</span>
+  <input id="q" type="search" placeholder="Filter pages…" aria-label="Filter pages" />
+  <a class="gh" href="https://github.com/chaudharyvivek1/folderhost" target="_blank" rel="noreferrer">GitHub ↗</a>
+  <button id="theme" type="button" aria-label="Toggle light and dark theme">◐</button>
+</header>
+<div class="layout">
+  <nav class="side" id="side"><div class="group" data-group="Home">
+  <p class="group-title">Home</p>
+  <ul><li><a href="docs-index.html" data-slug="docs-index">All pages</a></li><li><a href="index.html" data-slug="index">folderhost</a></li></ul>
+</div>
+<div class="group" data-group="docs">
+  <p class="group-title">Docs</p>
+  <ul><li><a href="ai-client.html" data-slug="ai-client">Plugging an AI into folderhost</a></li><li><a href="api.html" data-slug="api">API reference</a></li><li><a href="audit-1-17-0.html" data-slug="audit-1-17-0">Audit — 1.17.0</a></li><li><a href="audit-1-8-0.html" data-slug="audit-1-8-0">Phase 0 — baseline audit</a></li><li><a href="hub.html" data-slug="hub">The hub</a></li><li><a href="load-test.html" data-slug="load-test">Load and failure probe</a></li><li><a href="mcp.html" data-slug="mcp">MCP over HTTP</a></li><li><a href="multi-agent.html" data-slug="multi-agent">Several agents, one folder</a></li><li><a href="permissions.html" data-slug="permissions">Permissions</a></li><li><a href="phase-11-report.html" data-slug="phase-11-report">Phase 11 — verification report</a></li><li><a href="production.html" data-slug="production">Running it for real</a></li><li><a href="reliability.html" data-slug="reliability">Reliability</a></li><li><a href="spawn.html" data-slug="spawn">Long-running processes</a></li><li><a href="studio.html" data-slug="studio">FolderHost Studio</a></li><li><a href="tools.html" data-slug="tools">Developer tools</a></li><li><a href="workspaces.html" data-slug="workspaces">Workspaces</a></li></ul>
+</div>
+<div class="group" data-group="roadmap">
+  <p class="group-title">roadmap</p>
+  <ul><li><a href="roadmap-phase-00.html" data-slug="roadmap-phase-00">Phase 0 — Baseline audit</a></li><li><a href="roadmap-phase-01.html" data-slug="roadmap-phase-01">Phase 1 — Security hardening</a></li><li><a href="roadmap-phase-02.html" data-slug="roadmap-phase-02">Phase 2 — Universal AI integration</a></li><li><a href="roadmap-phase-03.html" data-slug="roadmap-phase-03">Phase 3 — Workspace and target management</a></li><li><a href="roadmap-phase-04.html" data-slug="roadmap-phase-04">Phase 4 — FolderHost Studio</a></li><li><a href="roadmap-phase-05.html" data-slug="roadmap-phase-05">Phase 5 — FolderHost Hub</a></li><li><a href="roadmap-phase-06.html" data-slug="roadmap-phase-06">Phase 6 — Developer and VPS tools</a></li><li><a href="roadmap-phase-07.html" data-slug="roadmap-phase-07">Phase 7 — Multi-agent collaboration</a></li><li><a href="roadmap-phase-08.html" data-slug="roadmap-phase-08">Phase 8 — Reliability and performance</a></li><li><a href="roadmap-phase-09.html" data-slug="roadmap-phase-09">Phase 9 — Production platform</a></li><li><a href="roadmap-phase-10.html" data-slug="roadmap-phase-10">Phase 10 — Mandatory independent audit</a></li><li><a href="roadmap-phase-11.html" data-slug="roadmap-phase-11">Phase 11 — Hub hardening</a></li><li><a href="roadmap-phase-12.html" data-slug="roadmap-phase-12">Phase 12 — MCP conformance</a></li><li><a href="roadmap-phase-13.html" data-slug="roadmap-phase-13">Phase 13 — Platform verification and Windows isolation</a></li><li><a href="roadmap-phase-14.html" data-slug="roadmap-phase-14">Phase 14 — Reliability gaps</a></li><li><a href="roadmap-phase-15.html" data-slug="roadmap-phase-15">Phase 15 — Documentation reconciliation and 2.0.0</a></li><li><a href="roadmap.html" data-slug="roadmap">FolderHost implementation pack</a></li><li><a href="roadmap-roadmap.html" data-slug="roadmap-roadmap">FolderHost — Master roadmap</a></li></ul>
+</div></nav>
+  <main class="content">
+    <p class="crumbs"><a href="index.html">folderhost</a> / docs</p>
+<article class="md"><h1>Several agents, one folder</h1>
+<p>Phase 7 is about what happens when more than one agent works at once. Three
+pieces, each fixing something that used to be guesswork.</p>
+<h2>1. A queue that survives a restart</h2>
+<pre><code class="language-bash">curl -sS $URL/jobs -H &quot;Authorization: Bearer $TOK&quot; -d &#39;{&quot;title&quot;:&quot;build web&quot;,&quot;payload&quot;:{&quot;dir&quot;:&quot;web&quot;}}&#39;
+curl -sS $URL/jobs/claim -H &quot;Authorization: Bearer $TOK&quot; -d &#39;{&quot;lease_s&quot;:600}&#39;
+curl -sS $URL/jobs/complete -H &quot;Authorization: Bearer $TOK&quot; -d &#39;{&quot;id&quot;:&quot;…&quot;,&quot;result&quot;:{&quot;ok&quot;:true}}&#39;
+</code></pre>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Route</th>
+<th>Does</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>POST /jobs</code></td>
+<td>add work: a title, a payload, optionally your own id and an <code>owner</code></td>
+</tr>
+<tr>
+<td><code>POST /jobs/list</code></td>
+<td>everything, with counts per state; filter by <code>state</code> and <code>owner</code></td>
+</tr>
+<tr>
+<td><code>POST /jobs/claim</code></td>
+<td>take exactly one queued job you may take, under a lease</td>
+</tr>
+<tr>
+<td><code>POST /jobs/complete</code></td>
+<td>finish it, with a result</td>
+</tr>
+<tr>
+<td><code>POST /jobs/fail</code></td>
+<td>record the error; <code>retry: true</code> puts it back</td>
+</tr>
+<tr>
+<td><code>POST /jobs/release</code></td>
+<td>hand it back without recording a failure</td>
+</tr>
+</tbody></table></div>
+<p>A claim is a <strong>lease in seconds</strong>. When it runs out the job returns to the
+queue, so an agent that dies mid-task costs you a wait instead of a lost job.
+Expiry is lazy — it happens the next time anybody touches the store, so there is
+no sweeper thread to leak.</p>
+<p>Attempts are counted, so a job that keeps failing is visibly <code>attempts: 3</code>
+rather than cycling quietly for ever.</p>
+<p>The queue lives in <code>.folderhost/jobs.json</code>. It is a file, not a broker: a list
+of jobs does not justify Redis, and a queue you can read with <code>type</code> is easier
+to reason about when it goes wrong. Finished jobs are kept to 200 and then
+trimmed oldest-first.</p>
+<h2>2. Locks that survive a restart</h2>
+<p>Until this release, <code>LockTable</code> was memory only: a restart silently freed every
+lease, which is exactly when you least want that — a crashed server coming back
+up while two agents still believe they hold <code>src</code>.</p>
+<p>Locks are now written to <code>.folderhost/locks.json</code> and reloaded at startup.
+Expired ones are not reloaded; a lease that ran out while the server was down
+stays dead.</p>
+<h2>3. Conflicts by content, not by clock</h2>
+<p><code>if_mtime_ns</code> was a real improvement over <code>if_mtime</code>, but both are timestamps,
+and timestamps lie: a copy, a checkout, a restored backup, or two machines whose
+clocks disagree all produce a version that looks unchanged.</p>
+<pre><code class="language-json">{&quot;path&quot;: &quot;src/app.py&quot;, &quot;content&quot;: &quot;…&quot;, &quot;if_sha256&quot;: &quot;9f2c…&quot;}
+</code></pre>
+<p><code>POST /read</code> now returns the <code>sha256</code> of the whole file beside its contents.
+Send it back as <code>if_sha256</code> and a mismatch is a <code>409</code> naming both hashes. An
+absent file hashes as empty, so &quot;create this only if nobody else has&quot; needs no
+separate flag.</p>
+<p>Precedence, when more than one is sent: <code>if_sha256</code> first, then <code>if_mtime_ns</code>,
+then <code>if_mtime</code>. Send one.</p>
+<h2>4. One agent cannot take every slot</h2>
+<p><code>FOLDERHOST_MAX_PER_AGENT=1</code> means a single agent holds at most one <code>/exec</code> at a
+time, however many slots <code>FOLDERHOST_MAX_CONCURRENCY</code> offers. The refusal is
+<code>429</code> and names the count:</p>
+<pre><code class="language-json">{&quot;detail&quot;: &quot;alice already has 1 command(s) running (FOLDERHOST_MAX_PER_AGENT=1)&quot;}
+</code></pre>
+<p><code>0</code>, the default, keeps the old behaviour: first come, first served.</p>
+<h2>5. A job can belong to somebody</h2>
+<p>Until Phase 14 every job was pool work: whoever asked first got it. That is
+right for &quot;build the web bundle&quot; and wrong for &quot;review the file Alice just
+wrote&quot; — a job addressed to one agent had no way of saying so, and the wrong
+agent could claim it, or complete it out from under the right one.</p>
+<pre><code class="language-bash"># addressed work: only alice may take it or close it out
+curl -sS $URL/jobs -H &quot;Authorization: Bearer $TOK&quot; \
+  -d &#39;{&quot;title&quot;:&quot;review app.py&quot;,&quot;owner&quot;:&quot;alice&quot;,&quot;payload&quot;:{&quot;path&quot;:&quot;app.py&quot;}}&#39;
+
+# alice is the only one who gets it back; bob&#39;s claim skips it
+curl -sS $URL/jobs/claim -H &quot;Authorization: Bearer $ALICE&quot; -d &#39;{&quot;lease_s&quot;:600}&#39;
+</code></pre>
+<p>Three rules, and they are the whole feature:</p>
+<ul>
+<li><strong>An owner is assigned when the job is added</strong> and never changes. It is a
+promise about who may touch the job, not a note about who picked it up.</li>
+<li><strong><code>claim</code> skips somebody else&#39;s work.</strong> It is a skip, not a refusal: bob
+asking for work gets the next job that is his or nobody&#39;s, and an empty
+answer means there is nothing for him — never that alice&#39;s queue is blocking
+him.</li>
+<li><strong><code>complete</code>, <code>fail</code> and <code>release</code> raise for anybody but the owner</strong>, and the
+message names the owner rather than saying &quot;forbidden&quot;.</li>
+</ul>
+<pre><code class="language-json">{&quot;detail&quot;: &quot;job 9be9dc64 belongs to alice; bob may not touch it&quot;}
+</code></pre>
+<p>A lease that runs out still returns the job to the queue, but it returns it to
+<strong>the owner</strong>: alice crashing mid-review costs you a wait, not the job.</p>
+<h3>Unchanged: a job with no owner</h3>
+<p>Leave <code>owner</code> out and nothing is different from Phase 7. The job is open to the
+first agent that asks, anybody holding the lease can complete or fail it, and
+<code>&quot;owner&quot;: &quot;&quot;</code> in the JSON is the way to spot pool work. Existing queues,
+clients and tests keep working — an owner is opt-in.</p>
+<h3>Seeing whose work is whose</h3>
+<pre><code class="language-bash">curl -sS $URL/jobs/list -H &quot;Authorization: Bearer $TOK&quot; -d &#39;{&quot;state&quot;:&quot;queued&quot;}&#39;
+curl -sS $URL/jobs/list -H &quot;Authorization: Bearer $ALICE&quot; -d &#39;{&quot;owner&quot;:&quot;alice&quot;}&#39;
+curl -sS $URL/jobs/list -H &quot;Authorization: Bearer $TOK&quot; -d &#39;{&quot;owner&quot;:&quot;&quot;}&#39;
+</code></pre>
+<p><code>owner</code> filters exactly; <code>&quot;owner&quot;: &quot;&quot;</code> is the pool, and leaving it out lists
+everything. <code>state</code> and <code>owner</code> combine. Every job in the response carries its
+<code>owner</code>, so a dashboard can group by it without a second call.</p>
+<h3>What ownership is not</h3>
+<p>It is <strong>not</strong> a permission system. Any token holder can still add a job with any
+owner, including somebody else&#39;s — the queue is a shared clipboard, not a
+authority. What it buys you is that work addressed to an agent stays with that
+agent; it does not stop a caller from lying about who the work is for. If you
+need that, give each agent its own workspace, or a token whose role cannot
+write to the queue at all.</p>
+<h2>What this still does not do</h2>
+<ul>
+<li><strong>No push.</strong> Nothing is delivered to an agent that is not asking; <code>/jobs/claim</code>
+is a pull. An owned job waits for its owner to ask, which is the point, and
+also the cost.</li>
+<li><strong>No priorities, no dependencies.</strong> A queue with a <code>depends_on</code> field is a
+workflow engine, and this is not one.</li>
+<li><strong>No fairness between agents.</strong> Claims are oldest-first; a fast agent will take
+more pool work than a slow one. <code>MAX_PER_AGENT</code> bounds the damage, not the
+ratio, and ownership only helps the work you addressed to somebody.</li>
+<li><strong>An owner is not enforced at add time.</strong> Any caller can name any owner. See
+&quot;What ownership is not&quot; above.</li>
+<li><strong>No reassignment.</strong> A job whose owner has left the team has to be failed and
+added again; there is no <code>owner</code> update route, deliberately — it would be a
+way to take somebody else&#39;s work.</li>
+<li><strong><code>/spawn</code> is still default-workspace only.</strong> A process is not yet a workspace
+citizen; that limitation is unchanged from Phase 3.</li>
+</ul>
+</article>
+    <footer class="foot">
+      <a href="https://github.com/chaudharyvivek1/folderhost/blob/main/docs/MULTI-AGENT.md">Edit docs/MULTI-AGENT.md on GitHub</a>
+      <span>·</span>
+      <a href="https://github.com/chaudharyvivek1/folderhost/tree/main/docs">All docs in the repository</a>
+    </footer>
+  </main>
+</div>
+<script src="site/site.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Phase 0 — baseline audit · folderhost</title>
+<meta name="description" content="folderhost hosts a folder, not a PC: a small self-hosted HTTP API that exposes exactly one directory — run commands with it as the working directory, read and write files, with a password in front." />
+<link rel="stylesheet" href="site/site.css" />
+<script>try{var t=localStorage.getItem('docs-theme');document.documentElement.dataset.theme=(t==='light'||(!t&&matchMedia('(prefers-color-scheme: light)').matches))?'light':'dark';}catch(e){}</script>
+</head>
+<body data-page="audit-1-8-0">
+<header class="top">
+  <a class="brand" href="index.html"><span class="dot"></span>folderhost</a>
+  <span class="tagline">Give a remote AI an API to exactly one folder on your machine — behind one password.</span>
+  <input id="q" type="search" placeholder="Filter pages…" aria-label="Filter pages" />
+  <a class="gh" href="https://github.com/chaudharyvivek1/folderhost" target="_blank" rel="noreferrer">GitHub ↗</a>
+  <button id="theme" type="button" aria-label="Toggle light and dark theme">◐</button>
+</header>
+<div class="layout">
+  <nav class="side" id="side"><div class="group" data-group="Home">
+  <p class="group-title">Home</p>
+  <ul><li><a href="docs-index.html" data-slug="docs-index">All pages</a></li><li><a href="index.html" data-slug="index">folderhost</a></li></ul>
+</div>
+<div class="group" data-group="docs">
+  <p class="group-title">Docs</p>
+  <ul><li><a href="ai-client.html" data-slug="ai-client">Plugging an AI into folderhost</a></li><li><a href="api.html" data-slug="api">API reference</a></li><li><a href="audit-1-17-0.html" data-slug="audit-1-17-0">Audit — 1.17.0</a></li><li><a href="audit-1-8-0.html" data-slug="audit-1-8-0">Phase 0 — baseline audit</a></li><li><a href="hub.html" data-slug="hub">The hub</a></li><li><a href="load-test.html" data-slug="load-test">Load and failure probe</a></li><li><a href="mcp.html" data-slug="mcp">MCP over HTTP</a></li><li><a href="multi-agent.html" data-slug="multi-agent">Several agents, one folder</a></li><li><a href="permissions.html" data-slug="permissions">Permissions</a></li><li><a href="phase-11-report.html" data-slug="phase-11-report">Phase 11 — verification report</a></li><li><a href="production.html" data-slug="production">Running it for real</a></li><li><a href="reliability.html" data-slug="reliability">Reliability</a></li><li><a href="spawn.html" data-slug="spawn">Long-running processes</a></li><li><a href="studio.html" data-slug="studio">FolderHost Studio</a></li><li><a href="tools.html" data-slug="tools">Developer tools</a></li><li><a href="workspaces.html" data-slug="workspaces">Workspaces</a></li></ul>
+</div>
+<div class="group" data-group="roadmap">
+  <p class="group-title">roadmap</p>
+  <ul><li><a href="roadmap-phase-00.html" data-slug="roadmap-phase-00">Phase 0 — Baseline audit</a></li><li><a href="roadmap-phase-01.html" data-slug="roadmap-phase-01">Phase 1 — Security hardening</a></li><li><a href="roadmap-phase-02.html" data-slug="roadmap-phase-02">Phase 2 — Universal AI integration</a></li><li><a href="roadmap-phase-03.html" data-slug="roadmap-phase-03">Phase 3 — Workspace and target management</a></li><li><a href="roadmap-phase-04.html" data-slug="roadmap-phase-04">Phase 4 — FolderHost Studio</a></li><li><a href="roadmap-phase-05.html" data-slug="roadmap-phase-05">Phase 5 — FolderHost Hub</a></li><li><a href="roadmap-phase-06.html" data-slug="roadmap-phase-06">Phase 6 — Developer and VPS tools</a></li><li><a href="roadmap-phase-07.html" data-slug="roadmap-phase-07">Phase 7 — Multi-agent collaboration</a></li><li><a href="roadmap-phase-08.html" data-slug="roadmap-phase-08">Phase 8 — Reliability and performance</a></li><li><a href="roadmap-phase-09.html" data-slug="roadmap-phase-09">Phase 9 — Production platform</a></li><li><a href="roadmap-phase-10.html" data-slug="roadmap-phase-10">Phase 10 — Mandatory independent audit</a></li><li><a href="roadmap-phase-11.html" data-slug="roadmap-phase-11">Phase 11 — Hub hardening</a></li><li><a href="roadmap-phase-12.html" data-slug="roadmap-phase-12">Phase 12 — MCP conformance</a></li><li><a href="roadmap-phase-13.html" data-slug="roadmap-phase-13">Phase 13 — Platform verification and Windows isolation</a></li><li><a href="roadmap-phase-14.html" data-slug="roadmap-phase-14">Phase 14 — Reliability gaps</a></li><li><a href="roadmap-phase-15.html" data-slug="roadmap-phase-15">Phase 15 — Documentation reconciliation and 2.0.0</a></li><li><a href="roadmap.html" data-slug="roadmap">FolderHost implementation pack</a></li><li><a href="roadmap-roadmap.html" data-slug="roadmap-roadmap">FolderHost — Master roadmap</a></li></ul>
+</div></nav>
+  <main class="content">
+    <p class="crumbs"><a href="index.html">folderhost</a> / docs</p>
+<article class="md"><h1>Phase 0 — baseline audit</h1>
+<p><strong>Report date:</strong> 2026-12-14
+<strong>Baseline commit:</strong> <code>1929613</code> (<code>feat: capability-scoped roles, self-approval refused, approvals on by default (1.8.0)</code>)
+<strong>Working tree at audit time:</strong> clean, <code>main</code> level with <code>origin/main</code>
+<strong>Source changes made:</strong> none. This phase is read-only; the only files added are this report and <code>docs/roadmap/</code>.</p>
+<hr>
+<h2>1. Inventory</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Count / value</th>
+<th>Where</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Version</td>
+<td>1.8.0</td>
+<td><code>folderhost/config.py:12</code></td>
+</tr>
+<tr>
+<td>HTTP routes</td>
+<td>31</td>
+<td><code>folderhost/api.py</code></td>
+</tr>
+<tr>
+<td>Package modules</td>
+<td>11</td>
+<td><code>folderhost/*.py</code></td>
+</tr>
+<tr>
+<td>Package lines</td>
+<td>4,610</td>
+<td><code>folderhost/*.py</code></td>
+</tr>
+<tr>
+<td>Test lines</td>
+<td>3,554</td>
+<td><code>tests/*.py</code></td>
+</tr>
+<tr>
+<td>Tests</td>
+<td>398 passed, 1 skipped</td>
+<td><code>pytest -q</code></td>
+</tr>
+<tr>
+<td>Settings</td>
+<td>42 environment variables</td>
+<td><code>folderhost/config.py</code></td>
+</tr>
+<tr>
+<td>Runtime dependencies</td>
+<td>3 — <code>fastapi</code>, <code>uvicorn[standard]</code>, <code>pydantic</code></td>
+<td><code>requirements.txt</code></td>
+</tr>
+<tr>
+<td>Transports</td>
+<td>REST over HTTP; MCP over stdio (<code>mcp_server.py</code>)</td>
+<td>repo root</td>
+</tr>
+<tr>
+<td>CLI commands</td>
+<td><code>up</code>, <code>serve</code>, <code>doctor</code>, <code>rotate</code>, <code>demo</code>, <code>page</code>, <code>share</code>, <code>token</code>, <code>check</code></td>
+<td><code>folderhost/__main__.py</code></td>
+</tr>
+<tr>
+<td>Deployment files</td>
+<td><code>cloudflared-config.yml.example</code>, <code>folderhost.service</code>, <code>setup.sh</code>, <code>start-windows.ps1</code></td>
+<td><code>deploy/</code></td>
+</tr>
+<tr>
+<td>CI</td>
+<td>GitHub Actions, <strong>ubuntu-latest only</strong></td>
+<td><code>.github/workflows/tests.yml:11</code></td>
+</tr>
+</tbody></table></div>
+<p>Modules: <code>api</code>, <code>auth</code>, <code>agents</code>, <code>approvals</code>, <code>safety</code>, <code>processes</code>, <code>executor</code>, <code>security</code>, <code>config</code>, <code>launcher</code>, <code>doctor</code>.</p>
+<h2>2. Test run</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Platform</th>
+<th>Command</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Linux (this container, Python 3.12)</td>
+<td><code>python -m pytest -q</code></td>
+<td><strong>398 passed, 1 skipped, 0 failed</strong> in 47.2 s</td>
+</tr>
+<tr>
+<td>Windows</td>
+<td>not executed in this audit</td>
+<td>last evidence: 212 passed at 1.3.0, on the owner&#39;s machine, before 1.4–1.8 landed</td>
+</tr>
+<tr>
+<td>macOS</td>
+<td>never executed</td>
+<td>no runner, no CI job</td>
+</tr>
+</tbody></table></div>
+<p>The single skip is <code>tests/test_security.py:357</code> — <em>bubblewrap not installed</em>. That test can only pass on a Linux host with <code>bwrap</code> present, and CI does not install it.</p>
+<h2>3. Findings</h2>
+<p>Ranked by what they cost. Every one is reproduced from the code at <code>1929613</code>; none is theoretical.</p>
+<h3>P0-1 — Windows has no process isolation, by design</h3>
+<p><code>/exec</code> and <code>/spawn</code> run as the logged-in user. <code>FOLDERHOST_SANDBOX=none</code> is the only option on Windows and macOS; <code>bwrap</code> is Linux-only and the Docker image is not the default path.</p>
+<p><strong>Evidence:</strong> <code>config.py</code> resolves <code>sandbox_resolved</code> to <code>&quot;none&quot;</code> without <code>bwrap</code>; <code>SECURITY.md</code> §2 states promise B holds only with a sandbox.
+<strong>Impact:</strong> every protection in the API — path jail, roles, approvals, trash — sits above a shell that can read and write the whole machine.
+<strong>Remediation:</strong> Phase 1 task 3. Run as a separate unprivileged Windows account with ACLs on the box folder, or inside the Docker image. This is the only fix that closes the class.</p>
+<h3>P0-2 — Tokens never expire and cannot be revoked individually</h3>
+<p><code>auth.py</code> resolves a token to an identity; there is no issue time, no expiry, no revocation list. Rotation means editing <code>.env</code> and restarting the server, which also drops every live tunnel URL and every spawned process.</p>
+<p><strong>Evidence:</strong> no <code>expire</code>, <code>revoke</code> or <code>rotate</code> symbol in <code>folderhost/auth.py</code>; <code>launcher.py</code> writes tokens once into <code>.env</code>.
+<strong>Impact:</strong> a leaked token is valid until somebody notices and restarts. There is no way to revoke one agent without disconnecting all of them.
+<strong>Remediation:</strong> Phase 1 task 1 — issue time and expiry per token, a revocation endpoint, and rotation that does not require a restart.</p>
+<h3>P1-3 — <code>.folderhost-tmp</code> is served by the file API</h3>
+<p><code>PROTECTED_DIRS</code> contains only <code>.folderhost</code>, but the executor points <code>TMPDIR</code>/<code>TMP</code>/<code>TEMP</code> at <code>&lt;root&gt;/.folderhost-tmp</code> and creates it on every run.</p>
+<p><strong>Evidence:</strong> <code>folderhost/security.py:25</code> and <code>:76</code>; <code>folderhost/executor.py:75</code> and <code>:132</code>.
+<strong>Reproduction:</strong> <code>POST /write {&quot;path&quot;: &quot;.folderhost-tmp/x&quot;, &quot;content&quot;: &quot;y&quot;}</code> returns <code>200</code>; <code>POST /read {&quot;path&quot;: &quot;.folderhost-tmp/x&quot;}</code> returns it. The same request against <code>.folderhost/...</code> returns <code>403</code>.
+<strong>Impact:</strong> internal scratch state is readable and writable through the API by any token with <code>write</code>. Not a jail escape, but it is the one directory the design intends to keep private and does not.
+<strong>Remediation:</strong> add <code>&quot;.folderhost-tmp&quot;</code> to <code>PROTECTED_DIRS</code>. One line; exec is unaffected because the jail guards the file API, not the shell.</p>
+<h3>P1-4 — CI cannot catch the bugs this project actually has</h3>
+<p><code>.github/workflows/tests.yml</code> runs <code>ubuntu-latest</code> only.</p>
+<p><strong>Evidence:</strong> <code>.github/workflows/tests.yml:11</code>.
+<strong>Impact:</strong> every defect found by using the tool in the last week was Windows-only — <code>WinError 10106</code> from a stripped environment, <code>DETACHED_PROCESS</code> producing a silent empty spawn log, <code>communicate()</code> hanging after a timeout. None of them can fail on Ubuntu. The suite was green through all three.
+<strong>Remediation:</strong> a matrix of <code>ubuntu-latest</code>, <code>windows-latest</code>, <code>macos-latest</code>, with the bubblewrap test skipped where it cannot run.</p>
+<h3>P1-5 — An abandoned <code>/exec</code> holds its concurrency slot</h3>
+<p><code>max_concurrency</code> is 2. A client that gives up does not cancel the command: the server keeps waiting for the worker thread, and the slot stays taken until the command ends or its timeout expires.</p>
+<p><strong>Evidence:</strong> <code>api.py</code> <code>/exec</code> — the slot is taken before <code>asyncio.to_thread</code> and released in <code>finally</code>; there is no disconnect handling and no registry of in-flight commands.
+<strong>Reproduction:</strong> start two long commands through the API, drop both connections. Every subsequent request returns <code>429 {&quot;detail&quot;:&quot;Server is busy (2 commands already running).&quot;}</code> for as long as the commands run — observed for over two minutes on the owner&#39;s machine.
+<strong>Impact:</strong> one careless agent takes the API away from every other agent, with no way to see or stop what is running. <code>/processes</code> only tracks <code>/spawn</code>.
+<strong>Remediation:</strong> cancel on disconnect, and expose in-flight <code>/exec</code> calls so they can be listed and stopped.</p>
+<h3>P1-6 — The audit log records commands verbatim</h3>
+<p><code>audit.log(..., cmd=body.cmd[:500])</code> writes the first 500 characters of every command to disk unmodified.</p>
+<p><strong>Evidence:</strong> <code>folderhost/api.py:511</code>.
+<strong>Impact:</strong> <code>curl -H &quot;Authorization: Bearer …&quot;</code>, <code>psql &quot;postgres://user:pass@…&quot;</code>, <code>docker login -p …</code> — all land in a plain-text file, in clear, forever. The audit log is the one artefact that outlives the session.
+<strong>Remediation:</strong> Phase 1 task 4 — redact on a pattern list (bearer tokens, <code>-p</code>/<code>--password</code>, URLs with credentials) before writing.</p>
+<h3>P2-7 — The spawn log&#39;s fallback open is not symlink-safe</h3>
+<p>The first open uses <code>O_CREAT|O_EXCL|O_NOFOLLOW</code>; if that fails, the fallback uses <code>O_TRUNC</code> <strong>without</strong> <code>O_NOFOLLOW</code>.</p>
+<p><strong>Evidence:</strong> <code>folderhost/processes.py:216</code>.
+<strong>Impact:</strong> mitigated by unpredictable 8-hex ids — an attacker must guess the name and win a race — but the fallback is the weak branch and it exists for a reason nobody documented.
+<strong>Remediation:</strong> add <code>O_NOFOLLOW</code> to the fallback, or fail the spawn instead of falling back.</p>
+<h3>P2-8 — Trash and history are not a backup</h3>
+<p>Both live under <code>.folderhost</code> on the same disk, under the same user. <code>/purge</code> removes them; a shell can delete them; a disk failure takes them.</p>
+<p><strong>Evidence:</strong> <code>folderhost/safety.py</code>; documented in <code>SECURITY.md</code> §12.
+<strong>Impact:</strong> undo survives a mistake, not a disaster or a determined agent.
+<strong>Remediation:</strong> Phase 8 (backup and recovery). Until then the documentation is the mitigation.</p>
+<h3>P2-9 — In-memory registries are lost on a hard crash</h3>
+<p>The process registry, the lock table, the approval queue and the trash index are all process memory. A clean shutdown kills tracked processes; <code>kill -9</code> orphans them with no id to kill through the API.</p>
+<p><strong>Evidence:</strong> <code>processes.py</code>, <code>agents.py</code>, <code>approvals.py</code> — all plain dicts.
+<strong>Impact:</strong> an orphan is unkillable through the API and invisible in the widget.
+<strong>Remediation:</strong> Phase 8 (persistent process tracking).</p>
+<h3>P2-10 — <code>/search</code> has no default exclusions</h3>
+<p>A walk from <code>.</code> descends into <code>node_modules</code> and <code>.git</code>, burns the 15-second budget and returns nothing useful.</p>
+<p><strong>Evidence:</strong> <code>api.py</code> <code>/search</code> — <code>os.walk</code> over the requested base, no default ignore list.
+<strong>Reproduction:</strong> on a 1,500-file Node project, <code>POST /search {&quot;pattern&quot;:&quot;getContext&quot;,&quot;path&quot;:&quot;.&quot;}</code> returned <code>scanned: 0</code> after exhausting the budget.
+<strong>Remediation:</strong> skip <code>node_modules</code>, <code>.git</code>, <code>dist</code>, <code>build</code>, <code>__pycache__</code> unless the caller asks for them.</p>
+<h3>P2-11 — The quick tunnel URL changes on every restart</h3>
+<p><code>cloudflared tunnel --url</code> is anonymous by design. A stable hostname needs a named tunnel and a domain.</p>
+<p><strong>Evidence:</strong> <code>launcher.py</code> <code>TUNNEL_URL</code> regex; <code>FOLDERHOST_PUBLIC_URL</code> exists for an operator-supplied named tunnel.
+<strong>Impact:</strong> every restart invalidates every saved client configuration.
+<strong>Remediation:</strong> documentation today; Phase 5 (Hub) or a named-tunnel quickstart.</p>
+<h3>P2-12 — Only authentication failures are rate limited</h3>
+<p><code>Throttle</code> counts failed tokens. A caller with a valid token can call <code>/exec</code> as fast as the concurrency cap allows, forever.</p>
+<p><strong>Evidence:</strong> <code>api.py</code> <code>require_token</code> — <code>throttle.fail</code> only on a bad token.
+<strong>Impact:</strong> a valid-but-misbehaving agent is bounded only by <code>max_concurrency</code> and <code>max_processes</code>.
+<strong>Remediation:</strong> Phase 8 (resource quotas) or a per-identity request budget.</p>
+<h3>P3-13 — <code>/ui</code> needs <code>unsafe-inline</code></h3>
+<p>The widget is one self-contained file, so its CSP allows inline script and style. Every other route stays <code>default-src &#39;none&#39;</code>.</p>
+<p><strong>Evidence:</strong> <code>api.py</code> security-headers middleware, the <code>/ui</code> branch.
+<strong>Impact:</strong> none today; it becomes a finding if the page ever renders untrusted content.
+<strong>Remediation:</strong> move the widget to external assets when there is a build step (Phase 4).</p>
+<h3>P3-14 — One test never runs in CI</h3>
+<p><code>tests/test_security.py:357</code> skips without <code>bwrap</code>. The sandbox canary is therefore unverified on every platform CI covers.</p>
+<p><strong>Evidence:</strong> the skip line in <code>pytest -q</code> output.
+<strong>Remediation:</strong> install <code>bubblewrap</code> in the Ubuntu job and assert the canary passes there.</p>
+<h2>4. What the audit confirms is sound</h2>
+<ul>
+<li>The path jail held under every traversal shape tested — 18 of them, including symlink escapes, NUL bytes, absolute host paths and <code>..</code> chains (<code>tests/test_security.py</code>).</li>
+<li>No token appears in any response body; <code>identities()</code> returns names and capabilities only, and a test asserts the configured token strings are absent.</li>
+<li>Roles are enforced in one place, against one table (<code>auth.ROUTE_CAPABILITY</code>), so a new route cannot ship without a capability.</li>
+<li>A request cannot approve itself; the refusal is tested and audited.</li>
+<li><code>hmac.compare_digest</code> is used for both tokens and the approval path, without short-circuiting.</li>
+<li>The output cap keeps the head <strong>and</strong> the tail, so a failed build still shows its error.</li>
+</ul>
+<h2>5. Reconciliation with <code>docs/roadmap/</code></h2>
+<p>The pack numbers Phase 1 as <strong>1.7.0</strong>. Work already shipped overlaps it:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Phase 1 task</th>
+<th>Status at <code>1929613</code></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Scoped tokens</td>
+<td><strong>partial</strong> — capability roles shipped in 1.8.0; expiry and revocation do not exist (P0-2)</td>
+</tr>
+<tr>
+<td>Separate operator approval from agent identity</td>
+<td><strong>done</strong> — a request cannot approve itself</td>
+</tr>
+<tr>
+<td>Isolation applied to exec and spawn, fail closed</td>
+<td><strong>not started</strong> — P0-1</td>
+</tr>
+<tr>
+<td>Protect metadata and secrets; audit redaction, rate limits, atomic ops</td>
+<td><strong>partial</strong> — metadata is protected except <code>.folderhost-tmp</code> (P1-3); no redaction (P1-6), no per-route rate limit (P2-12)</td>
+</tr>
+</tbody></table></div>
+<p>Recommendation: treat Phase 1 as <strong>in progress</strong>, not planned. Finish its four tasks before Phase 2, and renumber the releases so the changelog and the roadmap agree — either adopt the pack&#39;s numbering (roles become 1.7.0) or keep the repository&#39;s and adjust the pack. Do not run both.</p>
+<h2>6. Proposed Phase 1 scope, if approved</h2>
+<ol>
+<li>Token issue time, expiry and a revocation endpoint that does not need a restart (P0-2).</li>
+<li><code>PROTECTED_DIRS</code> gains <code>.folderhost-tmp</code> (P1-3) — one line.</li>
+<li>Audit redaction for bearer tokens, passwords and credential-bearing URLs (P1-6).</li>
+<li>Cancel <code>/exec</code> on client disconnect and expose in-flight commands (P1-5).</li>
+<li>A three-platform CI matrix (P1-4).</li>
+<li>A written isolation decision: separate account, Docker, or an explicit &quot;accepted risk&quot; note signed off by the owner (P0-1).</li>
+</ol>
+<p>Items 2, 3, 4 and 5 are code and tests inside the current architecture. Item 1 changes the token format and needs a migration note. Item 6 is a decision, not a patch.</p>
+<h2>7. Blockers and open questions</h2>
+<ul>
+<li><strong>Windows verification.</strong> This audit ran on Linux. The repository claims Windows support and its recent defects were all Windows-only; no Windows or macOS run has happened since 1.3.0. Phase 1 acceptance should not be signed off without one.</li>
+<li><strong>Release numbering.</strong> See §5. The pack and the repository disagree.</li>
+<li><strong>Isolation is a decision.</strong> Whether folderhost ships an installer that creates an unprivileged account, or documents Docker only, changes Phase 1&#39;s shape more than any code in it.</li>
+</ul>
+<h2>8. Completion report</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Baseline SHA</td>
+<td><code>1929613</code></td>
+</tr>
+<tr>
+<td>Final SHA</td>
+<td><code>1929613</code> — no source change</td>
+</tr>
+<tr>
+<td>Files added</td>
+<td><code>docs/AUDIT-1.8.0.md</code>, <code>docs/roadmap/</code> (12 files from the pack)</td>
+</tr>
+<tr>
+<td>Tests executed</td>
+<td>Linux: 398 passed, 1 skipped. Windows/macOS: not run</td>
+</tr>
+<tr>
+<td>Security impact</td>
+<td>none — read-only</td>
+</tr>
+<tr>
+<td>Compatibility impact</td>
+<td>none — documentation only</td>
+</tr>
+<tr>
+<td>Rollback</td>
+<td>delete the two added paths</td>
+</tr>
+<tr>
+<td>Next phase</td>
+<td>Phase 1, scope in §6, on approval</td>
+</tr>
+</tbody></table></div>
+</article>
+    <footer class="foot">
+      <a href="https://github.com/chaudharyvivek1/folderhost/blob/main/docs/AUDIT-1.8.0.md">Edit docs/AUDIT-1.8.0.md on GitHub</a>
+      <span>·</span>
+      <a href="https://github.com/chaudharyvivek1/folderhost/tree/main/docs">All docs in the repository</a>
+    </footer>
+  </main>
+</div>
+<script src="site/site.js" defer></script>
+</body>
+</html>

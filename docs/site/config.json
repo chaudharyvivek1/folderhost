@@ -1,0 +1,11 @@
+{
+  "name": "folderhost",
+  "tagline": "Give a remote AI an API to exactly one folder on your machine \u2014 behind one password.",
+  "description": "folderhost hosts a folder, not a PC: a small self-hosted HTTP API that exposes exactly one directory \u2014 run commands with it as the working directory, read and write files, with a password in front.",
+  "repo": "chaudharyvivek1/folderhost",
+  "accent": "#10b981",
+  "language": "Python",
+  "license": "MIT",
+  "maxDepth": 2,
+  "maxPages": 120
+}

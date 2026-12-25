@@ -1,0 +1,450 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>MCP over HTTP · folderhost</title>
+<meta name="description" content="folderhost hosts a folder, not a PC: a small self-hosted HTTP API that exposes exactly one directory — run commands with it as the working directory, read and write files, with a password in front." />
+<link rel="stylesheet" href="site/site.css" />
+<script>try{var t=localStorage.getItem('docs-theme');document.documentElement.dataset.theme=(t==='light'||(!t&&matchMedia('(prefers-color-scheme: light)').matches))?'light':'dark';}catch(e){}</script>
+</head>
+<body data-page="mcp">
+<header class="top">
+  <a class="brand" href="index.html"><span class="dot"></span>folderhost</a>
+  <span class="tagline">Give a remote AI an API to exactly one folder on your machine — behind one password.</span>
+  <input id="q" type="search" placeholder="Filter pages…" aria-label="Filter pages" />
+  <a class="gh" href="https://github.com/chaudharyvivek1/folderhost" target="_blank" rel="noreferrer">GitHub ↗</a>
+  <button id="theme" type="button" aria-label="Toggle light and dark theme">◐</button>
+</header>
+<div class="layout">
+  <nav class="side" id="side"><div class="group" data-group="Home">
+  <p class="group-title">Home</p>
+  <ul><li><a href="docs-index.html" data-slug="docs-index">All pages</a></li><li><a href="index.html" data-slug="index">folderhost</a></li></ul>
+</div>
+<div class="group" data-group="docs">
+  <p class="group-title">Docs</p>
+  <ul><li><a href="ai-client.html" data-slug="ai-client">Plugging an AI into folderhost</a></li><li><a href="api.html" data-slug="api">API reference</a></li><li><a href="audit-1-17-0.html" data-slug="audit-1-17-0">Audit — 1.17.0</a></li><li><a href="audit-1-8-0.html" data-slug="audit-1-8-0">Phase 0 — baseline audit</a></li><li><a href="hub.html" data-slug="hub">The hub</a></li><li><a href="load-test.html" data-slug="load-test">Load and failure probe</a></li><li><a href="mcp.html" data-slug="mcp">MCP over HTTP</a></li><li><a href="multi-agent.html" data-slug="multi-agent">Several agents, one folder</a></li><li><a href="permissions.html" data-slug="permissions">Permissions</a></li><li><a href="phase-11-report.html" data-slug="phase-11-report">Phase 11 — verification report</a></li><li><a href="production.html" data-slug="production">Running it for real</a></li><li><a href="reliability.html" data-slug="reliability">Reliability</a></li><li><a href="spawn.html" data-slug="spawn">Long-running processes</a></li><li><a href="studio.html" data-slug="studio">FolderHost Studio</a></li><li><a href="tools.html" data-slug="tools">Developer tools</a></li><li><a href="workspaces.html" data-slug="workspaces">Workspaces</a></li></ul>
+</div>
+<div class="group" data-group="roadmap">
+  <p class="group-title">roadmap</p>
+  <ul><li><a href="roadmap-phase-00.html" data-slug="roadmap-phase-00">Phase 0 — Baseline audit</a></li><li><a href="roadmap-phase-01.html" data-slug="roadmap-phase-01">Phase 1 — Security hardening</a></li><li><a href="roadmap-phase-02.html" data-slug="roadmap-phase-02">Phase 2 — Universal AI integration</a></li><li><a href="roadmap-phase-03.html" data-slug="roadmap-phase-03">Phase 3 — Workspace and target management</a></li><li><a href="roadmap-phase-04.html" data-slug="roadmap-phase-04">Phase 4 — FolderHost Studio</a></li><li><a href="roadmap-phase-05.html" data-slug="roadmap-phase-05">Phase 5 — FolderHost Hub</a></li><li><a href="roadmap-phase-06.html" data-slug="roadmap-phase-06">Phase 6 — Developer and VPS tools</a></li><li><a href="roadmap-phase-07.html" data-slug="roadmap-phase-07">Phase 7 — Multi-agent collaboration</a></li><li><a href="roadmap-phase-08.html" data-slug="roadmap-phase-08">Phase 8 — Reliability and performance</a></li><li><a href="roadmap-phase-09.html" data-slug="roadmap-phase-09">Phase 9 — Production platform</a></li><li><a href="roadmap-phase-10.html" data-slug="roadmap-phase-10">Phase 10 — Mandatory independent audit</a></li><li><a href="roadmap-phase-11.html" data-slug="roadmap-phase-11">Phase 11 — Hub hardening</a></li><li><a href="roadmap-phase-12.html" data-slug="roadmap-phase-12">Phase 12 — MCP conformance</a></li><li><a href="roadmap-phase-13.html" data-slug="roadmap-phase-13">Phase 13 — Platform verification and Windows isolation</a></li><li><a href="roadmap-phase-14.html" data-slug="roadmap-phase-14">Phase 14 — Reliability gaps</a></li><li><a href="roadmap-phase-15.html" data-slug="roadmap-phase-15">Phase 15 — Documentation reconciliation and 2.0.0</a></li><li><a href="roadmap.html" data-slug="roadmap">FolderHost implementation pack</a></li><li><a href="roadmap-roadmap.html" data-slug="roadmap-roadmap">FolderHost — Master roadmap</a></li></ul>
+</div></nav>
+  <main class="content">
+    <p class="crumbs"><a href="index.html">folderhost</a> / docs</p>
+<article class="md"><h1>MCP over HTTP</h1>
+<p>folderhost speaks the Model Context Protocol two ways: over stdio, for an agent
+running on the same machine, and over Streamable HTTP, for one that does not.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Transport</th>
+<th>Where</th>
+<th>For</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>stdio</td>
+<td><code>mcp_server.py</code></td>
+<td>Claude Desktop, Cursor, Continue — anything that launches a process</td>
+</tr>
+<tr>
+<td>Streamable HTTP</td>
+<td><code>POST /mcp</code> on the tunnel URL</td>
+<td>remote agents, and clients that would rather hold a URL than a path</td>
+</tr>
+</tbody></table></div>
+<p>Both read the same tool table (<code>folderhost/mcp_tools.py</code>), so a tool cannot
+exist on one transport and not the other.</p>
+<h2>Pointing a client at it</h2>
+<pre><code>URL        https://your-tunnel.trycloudflare.com/mcp
+Auth       Authorization: Bearer &lt;token&gt;
+</code></pre>
+<p>The token is the same one the REST API takes, and the client&#39;s role bounds what
+the tools can do. A <code>viewer</code> token can call <code>read_file</code> and <code>list_files</code> and
+will get <code>403</code> from <code>write_file</code> — the refusal comes from the route, not from a
+second implementation of the rules.</p>
+<h2>The transport, precisely</h2>
+<ul>
+<li><code>POST /mcp</code> takes <strong>one</strong> JSON-RPC 2.0 message and answers in the same
+connection. Batch arrays are refused with <code>-32600</code>.</li>
+<li>A notification — a message with no <code>id</code>, such as
+<code>notifications/initialized</code> — gets <code>202</code> and no body.</li>
+<li><code>GET /mcp</code> answers <code>405</code> with <code>Allow: POST, DELETE</code>. There is no
+server-sent event stream, and a stream that never sends anything is worse
+than an honest <code>405</code>.</li>
+<li><code>DELETE /mcp</code> answers <code>204</code>. Sessions are not tracked, so there is nothing to
+tear down.</li>
+</ul>
+<p>Methods: <code>initialize</code>, <code>ping</code>, <code>tools/list</code>, <code>tools/call</code>, and the
+<code>notifications/*</code> messages a client sends unprompted — of which
+<code>notifications/initialized</code> is ignored and <code>notifications/cancelled</code> is acted
+on (see below). Anything else is <code>-32601</code>.</p>
+<p>Errors follow JSON-RPC: <code>-32700</code> for unparseable JSON (with HTTP <code>400</code>),
+<code>-32600</code> for a malformed message, <code>-32601</code> for an unknown method, <code>-32602</code> for
+an unknown tool or bad arguments. A tool that <em>ran</em> and failed is not a
+JSON-RPC error — it comes back as <code>{&quot;isError&quot;: true}</code> with the reason in the
+content, which is how a client tells &quot;your request was wrong&quot; from &quot;the command
+exited 1&quot;.</p>
+<h2>Protocol version negotiation</h2>
+<p><code>initialize</code> carries the revision the client would like to speak. The server
+answers with that revision when it knows it, and with the newest revision it
+knows otherwise:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Client proposes</th>
+<th>Server answers</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>2024-11-05</code></td>
+<td><code>2024-11-05</code></td>
+</tr>
+<tr>
+<td><code>2025-03-26</code></td>
+<td><code>2025-03-26</code></td>
+</tr>
+<tr>
+<td><code>2025-06-18</code></td>
+<td><code>2025-06-18</code></td>
+</tr>
+<tr>
+<td>anything else, or nothing</td>
+<td><code>2025-06-18</code></td>
+</tr>
+</tbody></table></div>
+<p>An unknown version is <strong>not</strong> an error. A client from a different year has made
+a request the server understands; whether the two can work together is the
+client&#39;s decision, and the specification expects it to disconnect if it cannot.
+The supported set is <code>folderhost.mcp_http.SUPPORTED_PROTOCOL_VERSIONS</code> and the
+newest entry is <code>LATEST_PROTOCOL_VERSION</code>, so a new revision is one line in one
+place.</p>
+<p>The transport itself does not change between these revisions — this server
+speaks the POST-per-request shape that all three describe — so the answer is
+about honesty, not about a different code path.</p>
+<h2>Filtering <code>tools/list</code> by capability</h2>
+<p><code>tools/list</code> accepts an optional <code>capabilities</code> argument: the capability names
+the caller actually holds. With it, only tools whose route needs one of those
+capabilities are returned.</p>
+<pre><code class="language-json">{&quot;jsonrpc&quot;: &quot;2.0&quot;, &quot;id&quot;: 2, &quot;method&quot;: &quot;tools/list&quot;,
+ &quot;params&quot;: {&quot;capabilities&quot;: [&quot;read&quot;]}}
+</code></pre>
+<p>The mapping is not a second table: each tool&#39;s route is looked up in
+<code>folderhost/mcp_tools.ROUTES</code>, and that route&#39;s requirement comes from
+<code>folderhost/auth.ROUTE_CAPABILITY</code> — the same dict the REST routes are checked
+against. A tool whose route nobody has classified is <strong>omitted</strong> rather than
+guessed at, because a tool listed under the wrong capability is worse than a
+tool a client cannot see.</p>
+<p>The four names in the brief are the coarse ones, and <code>admin</code> is the umbrella
+for everything a <code>developer</code> may not do:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Asked for</th>
+<th>Tools whose route needs</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>read</code></td>
+<td><code>read</code></td>
+</tr>
+<tr>
+<td><code>write</code></td>
+<td><code>write</code></td>
+</tr>
+<tr>
+<td><code>exec</code></td>
+<td><code>exec</code></td>
+</tr>
+<tr>
+<td><code>admin</code></td>
+<td><code>process</code>, <code>delete</code> or <code>approve</code></td>
+</tr>
+<tr>
+<td><code>process</code>, <code>delete</code>, <code>approve</code></td>
+<td>exactly that one</td>
+</tr>
+</tbody></table></div>
+<p>So <code>[&quot;read&quot;]</code> lists <code>read_file</code>, <code>list_files</code>, <code>search_files</code>, <code>stat_path</code>,
+<code>list_history</code>, <code>server_info</code> and the other read-only tools, and nothing else;
+<code>[&quot;admin&quot;]</code> lists <code>spawn_process</code>, <code>kill_process</code>, <code>restore_path</code>, <code>read_audit</code>
+and <code>revoke_token</code>. A capability name nobody recognises filters everything out —
+the empty list is the safe answer.</p>
+<p><strong>Calling</strong> a tool that was filtered out is <code>-32602 unknown tool</code>, the same
+answer as a name that never existed. A filter that only hid a tool from the
+list, while still running it on request, would be a suggestion rather than a
+boundary.</p>
+<p>With no <code>capabilities</code> argument, every tool is listed — which is what a client
+holding an already-authorised token expects, and what every existing client
+gets. The server-side wiring passes the caller&#39;s effective capabilities for the
+workspace, so the list matches what the routes will actually allow.</p>
+<h2>Cancelling a tool call</h2>
+<p>A tool call can take as long as the command it runs. A client that gives up
+should not have to wait for it, and the server should not keep waiting either.</p>
+<p>Two ways to say it:</p>
+<ol>
+<li><p><strong>The disconnect itself.</strong> The <code>/mcp</code> handler passes
+<code>is_cancelled=request.is_disconnected</code>, so a client that closes the
+connection ends the wait. The proxied HTTP call gets a bounded timeout; the
+abandoned thread dies on its own socket timeout.</p>
+</li>
+<li><p><strong><code>notifications/cancelled</code>.</strong> A JSON-RPC notification carrying the id of the
+request being abandoned:</p>
+<pre><code class="language-json">{&quot;jsonrpc&quot;: &quot;2.0&quot;, &quot;method&quot;: &quot;notifications/cancelled&quot;,
+ &quot;params&quot;: {&quot;requestId&quot;: 42}}
+</code></pre>
+<p>The id is remembered for <code>FOLDERHOST_MCP_CANCEL_TTL</code> seconds (default 300) in
+a small in-memory set, and a <code>tools/call</code> carrying that id stops waiting. The
+set is pruned by time, so a client that cancels and never returns leaves
+nothing behind.</p>
+</li>
+</ol>
+<p>Either way the answer is a tool result, not a JSON-RPC error:</p>
+<pre><code class="language-json">{&quot;isError&quot;: true, &quot;content&quot;: [{&quot;type&quot;: &quot;text&quot;, &quot;text&quot;: &quot;cancelled&quot;}]}
+</code></pre>
+<p>That is the same shape as any other failed call, because a cancellation is &quot;the
+call produced no answer&quot;, not &quot;your request was malformed&quot;. A call that runs
+past its timeout is reported the same way, with the timeout named in the text.</p>
+<p>Cancellation is <strong>cooperative and one-directional</strong>: it stops this server
+waiting, it does not kill a command that has already started on the machine. A
+<code>run_command</code> cancelled this way keeps running until it finishes or the
+executor&#39;s own timeout stops it. Use <code>kill_process</code> for that.</p>
+<h2>Tool calls go through the REST API</h2>
+<p>A tool call is proxied over loopback to the route it names — <code>read_file</code> to
+<code>POST /read</code>, <code>run_command</code> to <code>POST /exec</code>, and so on. That is one
+implementation of each operation, one capability check, one audit record. The
+cost is a local HTTP hop per call, measured in fractions of a millisecond.</p>
+<p>The consequence worth knowing: <strong>a tool call appears in the audit log as the
+route it called</strong>, under the name of the token that made it. There is no
+separate &quot;MCP&quot; audit trail to correlate.</p>
+<h2>OAuth</h2>
+<p>There are two grants. Use the first unless a client refuses it.</p>
+<h3>Client credentials — the default</h3>
+<pre><code class="language-bash"># .env
+FOLDERHOST_OAUTH_CLIENTS=cursor-agent:s3cret-value:developer
+FOLDERHOST_OAUTH_TTL=3600
+</code></pre>
+<pre><code class="language-bash">curl -sS https://your-tunnel.trycloudflare.com/oauth/token \
+  -d grant_type=client_credentials \
+  -d client_id=cursor-agent -d client_secret=s3cret-value
+</code></pre>
+<pre><code class="language-json">{&quot;access_token&quot;:&quot;fh_…&quot;,&quot;token_type&quot;:&quot;Bearer&quot;,&quot;expires_in&quot;:3600,&quot;scope&quot;:&quot;developer&quot;}
+</code></pre>
+<h3>Authorization code + PKCE — for clients that will not send a secret</h3>
+<p>Some MCP clients treat a bearer token as something a <em>human</em> authorises, and
+implement RFC 6749 §4.1 with RFC 7636 PKCE and nothing else. For those:</p>
+<pre><code class="language-bash"># .env
+FOLDERHOST_OAUTH_CLIENTS=cursor-agent:s3cret-value:developer
+FOLDERHOST_OAUTH_REDIRECT_URIS=cursor-agent=https://client.example/callback
+FOLDERHOST_OAUTH_CODE_TTL=60
+</code></pre>
+<ol>
+<li>The client sends the browser to <code>GET /oauth/authorize</code> with
+<code>response_type=code</code>, <code>client_id</code>, <code>redirect_uri</code>, <code>state</code>,
+<code>code_challenge</code> and <code>code_challenge_method=S256</code>.</li>
+<li>A <strong>pending approval</strong> appears in the approvals widget at <code>/ui</code> — the same
+queue <code>/spawn</code> and <code>/delete</code> use. Allow it and the browser is redirected to
+<code>redirect_uri?code=…&amp;state=…</code>; deny it and it is redirected with
+<code>error=access_denied</code>.</li>
+<li>The client posts the code back to <code>POST /oauth/token</code> with
+<code>grant_type=authorization_code</code>, <code>code</code>, <code>code_verifier</code>, <code>redirect_uri</code> and
+<code>client_id</code>, and gets the same token response client credentials would have
+given it.</li>
+</ol>
+<p>What is checked, in order:</p>
+<ul>
+<li><code>response_type</code> must be <code>code</code> — anything else is <code>unsupported_response_type</code>.</li>
+<li><code>client_id</code> must be one written into <code>FOLDERHOST_OAUTH_CLIENTS</code>, and
+<code>redirect_uri</code> must be one registered for it (exact match — a prefix match is
+how open redirects happen). Otherwise <code>invalid_request</code>.</li>
+<li><code>state</code> must be present. RFC 6749 merely recommends it; we require it, since
+a client that cannot tell its own callback from a cross-site one has no
+business receiving a code.</li>
+<li><code>code_challenge_method</code> must be <code>S256</code>, and <code>code_challenge</code> must be present.
+<code>plain</code> is refused by name: it protects nothing against the attacker PKCE
+exists to stop.</li>
+<li>The code is single use and lives <code>FOLDERHOST_OAUTH_CODE_TTL</code> seconds (60).
+It is bound to the challenge, the <code>redirect_uri</code> and the <code>client_id</code>, and it
+is stored by its SHA-256, so a memory dump is not a code dump.</li>
+<li>At exchange, <code>BASE64URL(SHA256(code_verifier))</code> must equal the challenge, and
+the <code>redirect_uri</code> and <code>client_id</code> must be the ones the code was issued for.
+Any mismatch is <code>invalid_grant</code>, and a failed attempt <strong>burns the code</strong> — a
+verifier that does not match is indistinguishable from someone guessing at a
+stolen code, so there is no second try.</li>
+</ul>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Error code</th>
+<th>Means</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>unsupported_response_type</code></td>
+<td><code>response_type</code> was not <code>code</code></td>
+</tr>
+<tr>
+<td><code>invalid_request</code></td>
+<td>a missing or unusable parameter: unknown client, unregistered redirect, absent <code>state</code>, absent or non-S256 challenge, absent <code>code</code> or <code>code_verifier</code></td>
+</tr>
+<tr>
+<td><code>invalid_grant</code></td>
+<td>the code is unknown, expired or already used; the redirect URI or client does not match; the verifier does not hash to the challenge</td>
+</tr>
+<tr>
+<td><code>access_denied</code></td>
+<td>the human said no, or no approval channel is configured (<code>503</code>)</td>
+</tr>
+</tbody></table></div>
+<p>The specific cause is always in <code>error_description</code>. No code, verifier,
+challenge or secret is ever written to a log or into an error message.</p>
+<p><code>GET /.well-known/oauth-authorization-server</code> advertises the authorisation
+endpoint, the <code>code</code> response type and <code>code_challenge_methods_supported: [&quot;S256&quot;]</code> when this flow is switched on, and stays client-credentials-only when
+it is not. Advertising an endpoint that is switched off is worse than
+advertising nothing.</p>
+<p>What this is <strong>not</strong>: a general authorisation server. No dynamic client
+registration — a client is a line in <code>.env</code> either way, and the click only
+proves a human is present, it cannot invent a registration. No refresh token.
+No consent screen of its own; the approvals widget is the consent screen. No
+revocation endpoint beyond <code>POST /revoke</code> for <code>.env</code> tokens.</p>
+<p>Issued tokens live in memory: a restart forgets them, and the client simply
+asks again.</p>
+<h2>Settings</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Variable</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>FOLDERHOST_MCP</code></td>
+<td><code>1</code></td>
+<td>serve <code>POST /mcp</code>; <code>0</code> answers <code>404</code></td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_OAUTH_CLIENTS</code></td>
+<td>unset</td>
+<td><code>id:secret[:role]</code>, comma separated; unset means <code>/oauth/token</code> is <code>404</code></td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_OAUTH_TTL</code></td>
+<td><code>3600</code></td>
+<td>seconds an issued token lives</td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_PUBLIC_URL</code></td>
+<td>unset</td>
+<td>the issuer advertised in the metadata; defaults to the request&#39;s own base URL</td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_OAUTH_REDIRECT_URIS</code></td>
+<td>unset</td>
+<td>allowed redirect URIs: <code>https://…</code> for any client, or <code>client_id=https://…|https://…</code>; unset means <code>/oauth/authorize</code> is <code>404</code></td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_OAUTH_CODE_TTL</code></td>
+<td><code>60</code></td>
+<td>seconds an authorisation code lives</td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_MCP_CALL_TIMEOUT</code></td>
+<td><code>120</code></td>
+<td>seconds a single <code>tools/call</code> may wait before it is abandoned</td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_MCP_CANCEL_TTL</code></td>
+<td><code>300</code></td>
+<td>seconds a cancelled request id is remembered</td>
+</tr>
+</tbody></table></div>
+<h2>Wiring, for whoever owns the routes</h2>
+<p><code>folderhost/mcp_http.py</code>, <code>folderhost/oauth.py</code> and <code>folderhost/mcp_auth.py</code>
+hold all of the logic; the routes are three calls.</p>
+<pre><code class="language-python"># module level, next to `issuer`
+async def ask_a_human(summary: str) -&gt; bool:
+    &quot;&quot;&quot;Route a consent request through the existing approvals queue.&quot;&quot;&quot;
+    try:
+        await queue.gate(&quot;oauth&quot;, summary, &quot;127.0.0.1&quot;)  # needs &quot;oauth&quot; in
+        return True                                     # FOLDERHOST_APPROVE_ROUTES
+    except approvals.Denied:
+        return False
+
+auth_server = mcp_auth.AuthorizationServer(
+    issuer,
+    request_approval=ask_a_human,
+    redirect_uris=config.oauth_redirect_uris,   # FOLDERHOST_OAUTH_REDIRECT_URIS
+    enabled=bool(config.oauth_clients and config.oauth_redirect_uris),
+    code_ttl_s=config.oauth_code_ttl,           # FOLDERHOST_OAUTH_CODE_TTL
+)
+</code></pre>
+<p><code>queue.gate</code> only waits for a click on a route listed in
+<code>FOLDERHOST_APPROVE_ROUTES</code>, so add <code>oauth</code> there:
+<code>FOLDERHOST_APPROVE_ROUTES=spawn,delete,tool,oauth</code>. Without it the gate returns
+immediately and every authorisation request is approved without a human — which
+is the one behaviour this flow must not have.</p>
+<pre><code class="language-python"># GET /oauth/authorize
+@app.get(&quot;/oauth/authorize&quot;)
+async def oauth_authorize(request: Request):
+    if not auth_server.enabled:
+        raise HTTPException(404, &quot;authorization code flow is off &quot;
+                                 &quot;(FOLDERHOST_OAUTH_REDIRECT_URIS)&quot;)
+    try:
+        return RedirectResponse(await auth_server.authorize(request.query_params),
+                                status_code=302)
+    except mcp_auth.AuthorizationError as exc:
+        where = auth_server.error_redirect(request.query_params, exc)
+        if where:
+            return RedirectResponse(where, status_code=302)
+        return JSONResponse(exc.as_dict(), status_code=exc.status_code)
+
+# POST /oauth/token — one extra branch before the client-credentials path
+if fields.get(&quot;grant_type&quot;) == &quot;authorization_code&quot;:
+    try:
+        issued = auth_server.exchange(str(fields.get(&quot;code&quot;) or &quot;&quot;),
+                                      str(fields.get(&quot;code_verifier&quot;) or &quot;&quot;),
+                                      str(fields.get(&quot;redirect_uri&quot;) or &quot;&quot;),
+                                      str(fields.get(&quot;client_id&quot;) or &quot;&quot;))
+    except mcp_auth.AuthorizationError as exc:
+        return JSONResponse(exc.as_dict(), status_code=exc.status_code,
+                            headers={&quot;Cache-Control&quot;: &quot;no-store&quot;})
+    return JSONResponse(issued, headers={&quot;Cache-Control&quot;: &quot;no-store&quot;})
+
+# POST /mcp — cancellation and filtering
+result = await mcp.ahandle(body, token,
+                           is_cancelled=request.is_disconnected,
+                           capabilities=spaces.effective_capabilities(
+                               request.state.identity.role,
+                               request.state.workspace))
+</code></pre>
+<p><code>issuer.metadata(base, authorization_code=auth_server.enabled)</code> is what the
+metadata route should return.</p>
+<p><code>McpHttp.handle(body, token)</code> — the synchronous entry point — is unchanged for
+callers that do not pass the new keyword arguments.</p>
+<h2>What is not implemented</h2>
+<p>Said plainly, so nobody plans around it:</p>
+<ul>
+<li><strong>No SSE stream</strong>, therefore no server-initiated messages, no progress
+notifications and no resumability after a dropped connection.</li>
+<li><strong>No sessions.</strong> Every POST stands alone; <code>Mcp-Session-Id</code> is ignored.</li>
+<li><strong>No resources or prompts</strong> — tools only, which is what folderhost has.</li>
+<li><strong>No dynamic client registration</strong>, so a client that insists on it cannot
+connect without a hand-written <code>.env</code> entry.</li>
+<li><strong>No refresh tokens, no token revocation endpoint</strong> for OAuth-issued tokens.</li>
+<li><strong>No sampling or elicitation</strong> — the server never asks the client for
+anything mid-call.</li>
+<li><strong>Cancellation does not kill a running command</strong>; it stops the server
+waiting for it.</li>
+</ul>
+</article>
+    <footer class="foot">
+      <a href="https://github.com/chaudharyvivek1/folderhost/blob/main/docs/MCP.md">Edit docs/MCP.md on GitHub</a>
+      <span>·</span>
+      <a href="https://github.com/chaudharyvivek1/folderhost/tree/main/docs">All docs in the repository</a>
+    </footer>
+  </main>
+</div>
+<script src="site/site.js" defer></script>
+</body>
+</html>

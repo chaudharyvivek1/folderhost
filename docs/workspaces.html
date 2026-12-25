@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Workspaces · folderhost</title>
+<meta name="description" content="folderhost hosts a folder, not a PC: a small self-hosted HTTP API that exposes exactly one directory — run commands with it as the working directory, read and write files, with a password in front." />
+<link rel="stylesheet" href="site/site.css" />
+<script>try{var t=localStorage.getItem('docs-theme');document.documentElement.dataset.theme=(t==='light'||(!t&&matchMedia('(prefers-color-scheme: light)').matches))?'light':'dark';}catch(e){}</script>
+</head>
+<body data-page="workspaces">
+<header class="top">
+  <a class="brand" href="index.html"><span class="dot"></span>folderhost</a>
+  <span class="tagline">Give a remote AI an API to exactly one folder on your machine — behind one password.</span>
+  <input id="q" type="search" placeholder="Filter pages…" aria-label="Filter pages" />
+  <a class="gh" href="https://github.com/chaudharyvivek1/folderhost" target="_blank" rel="noreferrer">GitHub ↗</a>
+  <button id="theme" type="button" aria-label="Toggle light and dark theme">◐</button>
+</header>
+<div class="layout">
+  <nav class="side" id="side"><div class="group" data-group="Home">
+  <p class="group-title">Home</p>
+  <ul><li><a href="docs-index.html" data-slug="docs-index">All pages</a></li><li><a href="index.html" data-slug="index">folderhost</a></li></ul>
+</div>
+<div class="group" data-group="docs">
+  <p class="group-title">Docs</p>
+  <ul><li><a href="ai-client.html" data-slug="ai-client">Plugging an AI into folderhost</a></li><li><a href="api.html" data-slug="api">API reference</a></li><li><a href="audit-1-17-0.html" data-slug="audit-1-17-0">Audit — 1.17.0</a></li><li><a href="audit-1-8-0.html" data-slug="audit-1-8-0">Phase 0 — baseline audit</a></li><li><a href="hub.html" data-slug="hub">The hub</a></li><li><a href="load-test.html" data-slug="load-test">Load and failure probe</a></li><li><a href="mcp.html" data-slug="mcp">MCP over HTTP</a></li><li><a href="multi-agent.html" data-slug="multi-agent">Several agents, one folder</a></li><li><a href="permissions.html" data-slug="permissions">Permissions</a></li><li><a href="phase-11-report.html" data-slug="phase-11-report">Phase 11 — verification report</a></li><li><a href="production.html" data-slug="production">Running it for real</a></li><li><a href="reliability.html" data-slug="reliability">Reliability</a></li><li><a href="spawn.html" data-slug="spawn">Long-running processes</a></li><li><a href="studio.html" data-slug="studio">FolderHost Studio</a></li><li><a href="tools.html" data-slug="tools">Developer tools</a></li><li><a href="workspaces.html" data-slug="workspaces">Workspaces</a></li></ul>
+</div>
+<div class="group" data-group="roadmap">
+  <p class="group-title">roadmap</p>
+  <ul><li><a href="roadmap-phase-00.html" data-slug="roadmap-phase-00">Phase 0 — Baseline audit</a></li><li><a href="roadmap-phase-01.html" data-slug="roadmap-phase-01">Phase 1 — Security hardening</a></li><li><a href="roadmap-phase-02.html" data-slug="roadmap-phase-02">Phase 2 — Universal AI integration</a></li><li><a href="roadmap-phase-03.html" data-slug="roadmap-phase-03">Phase 3 — Workspace and target management</a></li><li><a href="roadmap-phase-04.html" data-slug="roadmap-phase-04">Phase 4 — FolderHost Studio</a></li><li><a href="roadmap-phase-05.html" data-slug="roadmap-phase-05">Phase 5 — FolderHost Hub</a></li><li><a href="roadmap-phase-06.html" data-slug="roadmap-phase-06">Phase 6 — Developer and VPS tools</a></li><li><a href="roadmap-phase-07.html" data-slug="roadmap-phase-07">Phase 7 — Multi-agent collaboration</a></li><li><a href="roadmap-phase-08.html" data-slug="roadmap-phase-08">Phase 8 — Reliability and performance</a></li><li><a href="roadmap-phase-09.html" data-slug="roadmap-phase-09">Phase 9 — Production platform</a></li><li><a href="roadmap-phase-10.html" data-slug="roadmap-phase-10">Phase 10 — Mandatory independent audit</a></li><li><a href="roadmap-phase-11.html" data-slug="roadmap-phase-11">Phase 11 — Hub hardening</a></li><li><a href="roadmap-phase-12.html" data-slug="roadmap-phase-12">Phase 12 — MCP conformance</a></li><li><a href="roadmap-phase-13.html" data-slug="roadmap-phase-13">Phase 13 — Platform verification and Windows isolation</a></li><li><a href="roadmap-phase-14.html" data-slug="roadmap-phase-14">Phase 14 — Reliability gaps</a></li><li><a href="roadmap-phase-15.html" data-slug="roadmap-phase-15">Phase 15 — Documentation reconciliation and 2.0.0</a></li><li><a href="roadmap.html" data-slug="roadmap">FolderHost implementation pack</a></li><li><a href="roadmap-roadmap.html" data-slug="roadmap-roadmap">FolderHost — Master roadmap</a></li></ul>
+</div></nav>
+  <main class="content">
+    <p class="crumbs"><a href="index.html">folderhost</a> / docs</p>
+<article class="md"><h1>Workspaces</h1>
+<p>An instance can host more than one folder. Each is a <strong>workspace</strong>: its own
+root, its own ceiling, its own name. A request says which one it means with a
+header, and a request that says nothing gets the default — so every client that
+existed before this feature keeps working unchanged.</p>
+<h2>The file</h2>
+<pre><code class="language-json">{
+  &quot;default&quot;: &quot;app&quot;,
+  &quot;workspaces&quot;: [
+    {&quot;id&quot;: &quot;app&quot;,  &quot;root&quot;: &quot;D:/vrushatech&quot;, &quot;role&quot;: &quot;developer&quot;, &quot;label&quot;: &quot;VrushaTech&quot;},
+    {&quot;id&quot;: &quot;site&quot;, &quot;root&quot;: &quot;D:/sites/landing&quot;, &quot;role&quot;: &quot;developer&quot;},
+    {&quot;id&quot;: &quot;nginx&quot;, &quot;root&quot;: &quot;C:/nginx/conf&quot;, &quot;role&quot;: &quot;viewer&quot;, &quot;label&quot;: &quot;nginx config&quot;}
+  ]
+}
+</code></pre>
+<p><code>FOLDERHOST_WORKSPACES</code> points at it. Left unset, a <code>workspaces.json</code> beside the
+project is picked up if one exists; with neither, the instance is what it always
+was — one root, <code>FOLDERHOST_ROOT</code>, named <code>default</code>.</p>
+<p>An entry needs <code>id</code> and <code>root</code>. <code>role</code> defaults to <code>owner</code>, <code>label</code> to the id.
+An entry that is missing a field, names a directory that is not there, repeats
+an id, or names a role that does not exist is <strong>skipped and reported</strong>, not
+silently ignored — <code>POST /workspaces</code> lists what was skipped, and a file with
+nothing usable stops the server with a sentence instead of a traceback.</p>
+<h2>Choosing one</h2>
+<pre><code>X-Folderhost-Workspace: nginx
+</code></pre>
+<p>Every route honours it. No header means the default workspace.</p>
+<pre><code class="language-bash">curl -sS $URL/read -H &quot;Authorization: Bearer $TOK&quot; \
+  -H &quot;X-Folderhost-Workspace: site&quot; \
+  -H &quot;Content-Type: application/json&quot; -d &#39;{&quot;path&quot;: &quot;index.html&quot;}&#39;
+</code></pre>
+<p>An unknown id is <code>400</code> with the real ids in the message, so an agent that
+guesses wrong is told what to guess instead.</p>
+<h2>The ceiling</h2>
+<p>A workspace&#39;s <code>role</code> is a <strong>maximum</strong>, never a grant. The effective role is the
+lesser of the token&#39;s role and the workspace&#39;s:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Token role</th>
+<th>Workspace role</th>
+<th>What happens there</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>owner</code></td>
+<td><code>owner</code></td>
+<td>everything</td>
+</tr>
+<tr>
+<td><code>owner</code></td>
+<td><code>viewer</code></td>
+<td>reads only — the ceiling wins</td>
+</tr>
+<tr>
+<td><code>developer</code></td>
+<td><code>owner</code></td>
+<td>developer — the token wins</td>
+</tr>
+<tr>
+<td><code>viewer</code></td>
+<td><code>operator</code></td>
+<td>viewer</td>
+</tr>
+</tbody></table></div>
+<p>A refusal names both, so there is nothing to guess:</p>
+<pre><code class="language-json">{&quot;detail&quot;: &quot;owner (owner) cannot write in workspace nginx (ceiling: viewer)&quot;}
+</code></pre>
+<p>This is the point of the feature as much as multiple roots: the nginx config is
+read-only for <em>everyone</em>, whatever token arrives.</p>
+<h2>What is per workspace, and what is not</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Thing</th>
+<th>Scope</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>The path jail</td>
+<td>per workspace — <code>..</code> cannot climb from one root into another</td>
+</tr>
+<tr>
+<td><code>/read</code>, <code>/write</code>, <code>/patch</code>, <code>/stat</code>, <code>/list</code>, <code>/search</code>, <code>/mkdir</code>, <code>/move</code>, <code>/delete</code></td>
+<td>per workspace</td>
+</tr>
+<tr>
+<td><code>/exec</code> — its working directory</td>
+<td>per workspace</td>
+</tr>
+<tr>
+<td>Trash and file history</td>
+<td>per workspace, under <code>&lt;root&gt;/.folderhost/</code></td>
+</tr>
+<tr>
+<td>Locks</td>
+<td>per workspace: a lock on <code>src</code> in <code>app</code> does not block <code>src</code> in <code>site</code></td>
+</tr>
+<tr>
+<td>Spawned processes and their logs</td>
+<td><strong>default workspace only</strong> — the log lives under its <code>.folderhost</code></td>
+</tr>
+<tr>
+<td>The audit log</td>
+<td>one file, every workspace, each record carrying the workspace id</td>
+</tr>
+</tbody></table></div>
+<p>The spawn limitation is real and temporary: <code>/spawn</code> always runs against the
+default workspace until Phase 7 gives processes a workspace of their own.</p>
+<h2>The version prefix</h2>
+<p>Every route is also served under <code>/api/v2</code>, same handlers, same capabilities:</p>
+<pre><code>POST /read          POST /api/v2/read
+POST /exec          POST /api/v2/exec
+</code></pre>
+<p>Additive on purpose — the old paths are not deprecated, and nothing needs to
+change to keep working. The prefix exists so a future breaking change has
+somewhere to live. Capability checks normalise the prefix, so <code>/api/v2/write</code>
+is refused for exactly the same reasons as <code>/write</code>.</p>
+<h2>Why not one instance per folder?</h2>
+<p>You can run several instances, one per folder, each with its own token and
+tunnel. Workspaces are for when you want one token, one tunnel, one audit log
+and one widget, with the folders kept apart — and a per-folder ceiling that a
+leaked token cannot exceed.</p>
+</article>
+    <footer class="foot">
+      <a href="https://github.com/chaudharyvivek1/folderhost/blob/main/docs/WORKSPACES.md">Edit docs/WORKSPACES.md on GitHub</a>
+      <span>·</span>
+      <a href="https://github.com/chaudharyvivek1/folderhost/tree/main/docs">All docs in the repository</a>
+    </footer>
+  </main>
+</div>
+<script src="site/site.js" defer></script>
+</body>
+</html>

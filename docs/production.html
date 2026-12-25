@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Running it for real · folderhost</title>
+<meta name="description" content="folderhost hosts a folder, not a PC: a small self-hosted HTTP API that exposes exactly one directory — run commands with it as the working directory, read and write files, with a password in front." />
+<link rel="stylesheet" href="site/site.css" />
+<script>try{var t=localStorage.getItem('docs-theme');document.documentElement.dataset.theme=(t==='light'||(!t&&matchMedia('(prefers-color-scheme: light)').matches))?'light':'dark';}catch(e){}</script>
+</head>
+<body data-page="production">
+<header class="top">
+  <a class="brand" href="index.html"><span class="dot"></span>folderhost</a>
+  <span class="tagline">Give a remote AI an API to exactly one folder on your machine — behind one password.</span>
+  <input id="q" type="search" placeholder="Filter pages…" aria-label="Filter pages" />
+  <a class="gh" href="https://github.com/chaudharyvivek1/folderhost" target="_blank" rel="noreferrer">GitHub ↗</a>
+  <button id="theme" type="button" aria-label="Toggle light and dark theme">◐</button>
+</header>
+<div class="layout">
+  <nav class="side" id="side"><div class="group" data-group="Home">
+  <p class="group-title">Home</p>
+  <ul><li><a href="docs-index.html" data-slug="docs-index">All pages</a></li><li><a href="index.html" data-slug="index">folderhost</a></li></ul>
+</div>
+<div class="group" data-group="docs">
+  <p class="group-title">Docs</p>
+  <ul><li><a href="ai-client.html" data-slug="ai-client">Plugging an AI into folderhost</a></li><li><a href="api.html" data-slug="api">API reference</a></li><li><a href="audit-1-17-0.html" data-slug="audit-1-17-0">Audit — 1.17.0</a></li><li><a href="audit-1-8-0.html" data-slug="audit-1-8-0">Phase 0 — baseline audit</a></li><li><a href="hub.html" data-slug="hub">The hub</a></li><li><a href="load-test.html" data-slug="load-test">Load and failure probe</a></li><li><a href="mcp.html" data-slug="mcp">MCP over HTTP</a></li><li><a href="multi-agent.html" data-slug="multi-agent">Several agents, one folder</a></li><li><a href="permissions.html" data-slug="permissions">Permissions</a></li><li><a href="phase-11-report.html" data-slug="phase-11-report">Phase 11 — verification report</a></li><li><a href="production.html" data-slug="production">Running it for real</a></li><li><a href="reliability.html" data-slug="reliability">Reliability</a></li><li><a href="spawn.html" data-slug="spawn">Long-running processes</a></li><li><a href="studio.html" data-slug="studio">FolderHost Studio</a></li><li><a href="tools.html" data-slug="tools">Developer tools</a></li><li><a href="workspaces.html" data-slug="workspaces">Workspaces</a></li></ul>
+</div>
+<div class="group" data-group="roadmap">
+  <p class="group-title">roadmap</p>
+  <ul><li><a href="roadmap-phase-00.html" data-slug="roadmap-phase-00">Phase 0 — Baseline audit</a></li><li><a href="roadmap-phase-01.html" data-slug="roadmap-phase-01">Phase 1 — Security hardening</a></li><li><a href="roadmap-phase-02.html" data-slug="roadmap-phase-02">Phase 2 — Universal AI integration</a></li><li><a href="roadmap-phase-03.html" data-slug="roadmap-phase-03">Phase 3 — Workspace and target management</a></li><li><a href="roadmap-phase-04.html" data-slug="roadmap-phase-04">Phase 4 — FolderHost Studio</a></li><li><a href="roadmap-phase-05.html" data-slug="roadmap-phase-05">Phase 5 — FolderHost Hub</a></li><li><a href="roadmap-phase-06.html" data-slug="roadmap-phase-06">Phase 6 — Developer and VPS tools</a></li><li><a href="roadmap-phase-07.html" data-slug="roadmap-phase-07">Phase 7 — Multi-agent collaboration</a></li><li><a href="roadmap-phase-08.html" data-slug="roadmap-phase-08">Phase 8 — Reliability and performance</a></li><li><a href="roadmap-phase-09.html" data-slug="roadmap-phase-09">Phase 9 — Production platform</a></li><li><a href="roadmap-phase-10.html" data-slug="roadmap-phase-10">Phase 10 — Mandatory independent audit</a></li><li><a href="roadmap-phase-11.html" data-slug="roadmap-phase-11">Phase 11 — Hub hardening</a></li><li><a href="roadmap-phase-12.html" data-slug="roadmap-phase-12">Phase 12 — MCP conformance</a></li><li><a href="roadmap-phase-13.html" data-slug="roadmap-phase-13">Phase 13 — Platform verification and Windows isolation</a></li><li><a href="roadmap-phase-14.html" data-slug="roadmap-phase-14">Phase 14 — Reliability gaps</a></li><li><a href="roadmap-phase-15.html" data-slug="roadmap-phase-15">Phase 15 — Documentation reconciliation and 2.0.0</a></li><li><a href="roadmap.html" data-slug="roadmap">FolderHost implementation pack</a></li><li><a href="roadmap-roadmap.html" data-slug="roadmap-roadmap">FolderHost — Master roadmap</a></li></ul>
+</div></nav>
+  <main class="content">
+    <p class="crumbs"><a href="index.html">folderhost</a> / docs</p>
+<article class="md"><h1>Running it for real</h1>
+<p>Everything the API does is bounded by one fact: a command started through
+<code>/exec</code> has the rights of the account running the server. The path jail bounds
+the <em>API</em>; it does not bound a <em>process</em>. So the first decision is not which
+flags to set — it is which of three deployment profiles you are running, and
+what each of them actually stops.</p>
+<p>Pick one with <code>FOLDERHOST_PROFILE</code>, and the server checks it at startup:</p>
+<pre><code class="language-bash">FOLDERHOST_PROFILE=personal   # default
+FOLDERHOST_PROFILE=shared
+FOLDERHOST_PROFILE=hardened
+</code></pre>
+<p>A profile that is not satisfied is not a warning. The server <strong>refuses to
+start</strong>, and lists <em>every</em> unmet requirement rather than the first one, so one
+attempt is enough to learn everything that is wrong:</p>
+<pre><code>folderhost: refusing to start: the &#39;hardened&#39; profile is not satisfied.
+  - The hardened profile requires verified container isolation and none was
+    detected (sandbox is &#39;none&#39;). Run the Docker image (docker compose up) or
+    install bubblewrap and set FOLDERHOST_SANDBOX=bwrap; the hardened profile
+    refuses to start without one.
+Fix the items above, choose another FOLDERHOST_PROFILE, or read
+docs/PRODUCTION.md for what each profile actually provides.
+</code></pre>
+<h2>The three profiles</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Profile</th>
+<th>Boundary</th>
+<th>Refuses to start when</th>
+<th>For</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>personal</code></td>
+<td>none — commands run natively as your account</td>
+<td>the account is privileged (root/Administrator) and <code>FOLDERHOST_ALLOW_ELEVATED=1</code> is not set</td>
+<td>your own machine, your own folder, an account that is not privileged</td>
+</tr>
+<tr>
+<td><code>shared</code></td>
+<td>the operating system&#39;s file permissions, on a dedicated unprivileged account</td>
+<td>the process is elevated, the account is the machine&#39;s administrator, or the account cannot be determined</td>
+<td>a server, a VM, anything reachable by somebody else</td>
+</tr>
+<tr>
+<td><code>hardened</code></td>
+<td>a container or bubblewrap namespace</td>
+<td>isolation cannot be verified at startup</td>
+<td>anything exposed to the internet through a tunnel</td>
+</tr>
+</tbody></table></div>
+<p>The one-line honest version of each, which is also what <code>/info</code> prints:</p>
+<ul>
+<li><code>personal</code> — <strong>native execution</strong>: commands run with the rights of this
+account and are not confined by a sandbox.</li>
+<li><code>shared</code> — <strong>a separate account, not a sandbox</strong>: the operating system&#39;s file
+permissions are the boundary.</li>
+<li><code>hardened</code> — <strong>container isolation, verified at startup</strong>.</li>
+</ul>
+<p>None of the three is complete process isolation. That sentence is in the code,
+in <code>/info</code>, and in the table below, because a security feature that is described
+more strongly than it is built is worse than no feature at all.</p>
+<h2>What each profile defends against — and what it does not</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th></th>
+<th><code>personal</code></th>
+<th><code>shared</code></th>
+<th><code>hardened</code></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>API cannot name a path outside the folder (Promise A)</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>A shell command cannot read <code>~/.ssh</code>, <code>~/.aws</code>, browser profiles</td>
+<td><strong>no</strong></td>
+<td>partly — only what that account cannot read</td>
+<td>yes, subject to what is mounted</td>
+</tr>
+<tr>
+<td>&quot;It deleted the wrong folder&quot; stops at the OS</td>
+<td><strong>no</strong></td>
+<td>yes</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>A kernel or interpreter escape is contained</td>
+<td><strong>no</strong></td>
+<td><strong>no</strong> — the kernel is shared</td>
+<td><strong>no</strong> — a container shares the host kernel</td>
+</tr>
+<tr>
+<td>A hostile process racing the API between check and open</td>
+<td><strong>no</strong></td>
+<td>reduced, not removed</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Survives a container started <code>--privileged</code> or with <code>/</code> bind-mounted</td>
+<td>—</td>
+<td>—</td>
+<td><strong>no</strong></td>
+</tr>
+<tr>
+<td>Machine identity (<code>/etc/passwd</code>, hostname) hidden from a command</td>
+<td><strong>no</strong></td>
+<td><strong>no</strong></td>
+<td>bwrap: no (<code>/etc</code> is read-only-bound for DNS and TLS)</td>
+</tr>
+<tr>
+<td>Network egress blocked by default</td>
+<td><strong>no</strong></td>
+<td><strong>no</strong></td>
+<td>no — <code>FOLDERHOST_SANDBOX_NET=0</code> is a separate decision</td>
+</tr>
+<tr>
+<td>Secrets outside the workspace protected from a command</td>
+<td><strong>no</strong></td>
+<td>only as far as the account&#39;s permissions go</td>
+<td>yes, unless they are mounted in</td>
+</tr>
+</tbody></table></div>
+<p>If a row above says &quot;no&quot;, no role, approval, lock or token changes it. Those
+controls sit <em>above</em> the shell; the profile is what sits <em>around</em> it.</p>
+<h2>personal — native execution</h2>
+<p>The default, and the right answer for a laptop where you are the only user and
+the account is not privileged.</p>
+<pre><code class="language-bash">FOLDERHOST_PROFILE=personal
+FOLDERHOST_ROOT=~/folderhost-box
+FOLDERHOST_TOKEN=…
+</code></pre>
+<p>Nothing is confined. A command can read your SSH keys, your cloud credentials,
+your browser profile and every other project on the disk. That is not a bug in
+the jail; the jail guards paths, not processes. Run <code>/selftest</code> and read
+<code>&quot;confined&quot;: false</code> if you want the machine to confirm it.</p>
+<p><strong>If the account is privileged</strong> — root, or an elevated Administrator shell —
+the profile refuses to start until you say so in writing:</p>
+<pre><code class="language-bash">FOLDERHOST_ALLOW_ELEVATED=1
+</code></pre>
+<p>That variable is a record of a decision, not a mitigation. With it set, <code>/info</code>
+still reports <code>elevated: true</code> and still says a command through <code>/exec</code> can
+change anything on the machine. Prefer <code>shared</code> on any machine you do not
+personally own.</p>
+<h2>shared — a dedicated unprivileged account</h2>
+<p>This is the profile that matches what the API promises, and the one most
+installs should use on a server.</p>
+<pre><code class="language-bash">FOLDERHOST_PROFILE=shared
+</code></pre>
+<p>It refuses to start when the process is elevated, when the account is the
+machine&#39;s administrator account, or when the account cannot be determined at
+all — because in each of those cases the boundary it claims does not exist.</p>
+<p>The account, once, as an administrator:</p>
+<pre><code class="language-bash"># Linux
+sudo useradd --system --create-home --shell /usr/sbin/nologin fhagent
+sudo setfacl -R -m u:fhagent:rwx ~/folderhost-box
+sudo setfacl -R -d -m u:fhagent:rwx ~/folderhost-box
+sudo -u fhagent /path/to/venv/bin/python -m folderhost up
+</code></pre>
+<pre><code class="language-powershell"># Windows, in an elevated shell, once
+net user fhagent * /add
+icacls &quot;C:\Users\fhagent\folderhost-box&quot; /inheritance:r /grant:r &quot;fhagent:(OI)(CI)M&quot;
+# then sign in as fhagent and run folderhost there, never as Administrator
+</code></pre>
+<p>The installer offers to do this, and asks before it does:</p>
+<pre><code class="language-bash">./deploy/install.sh --profile shared          # asks before creating anything
+./deploy/install.sh --profile shared --yes    # unattended; you have read this page
+</code></pre>
+<p>It never adds the execution account to <code>sudo</code>, <code>wheel</code>, <code>adm</code> or
+<code>Administrators</code>, and it says so in its output. An execution account with
+administrator rights is precisely what this profile exists to avoid.</p>
+<p>Two limits worth stating plainly:</p>
+<ol>
+<li><strong>A separate account is not a sandbox.</strong> A kernel or interpreter escape
+reaches the whole machine, because the kernel is shared. What you get is that
+an ordinary bug — a wrong path, a recursive delete, a <code>rm -rf ~</code> — stops at
+the account instead of at your files.</li>
+<li><strong>Startup verifies the account, not the ACLs.</strong> It can see that the process
+is unprivileged; it cannot see that the folder&#39;s permissions are right. Check
+them yourself, once, and after anyone else touches the box.</li>
+</ol>
+<h2>hardened — verified container isolation</h2>
+<p>For anything a tunnel can reach.</p>
+<pre><code class="language-bash">FOLDERHOST_PROFILE=hardened
+FOLDERHOST_SANDBOX=bwrap        # Linux; or run the Docker image, which is the jail
+FOLDERHOST_REQUIRE_SANDBOX=1
+</code></pre>
+<pre><code class="language-bash">docker compose up -d --build    # the container is the jail
+</code></pre>
+<p>The profile refuses to start when no sandbox can be verified: <code>sandbox: &quot;none&quot;</code>
+on Linux without bubblewrap, on Windows without the Docker image (WSL2
+backend), or any sandbox value this build does not recognise. That refusal is
+the feature. A hardened install that silently fell back to native execution
+would be the worst outcome available.</p>
+<p>Three things it does not do, all of which are easy to undo by accident:</p>
+<ul>
+<li><strong>A container shares the host kernel.</strong> A kernel exploit is not contained.</li>
+<li><strong><code>--privileged</code>, or binding <code>/</code> (or <code>C:\</code>) into the container</strong>, gives back
+most of what the container was for. Do not do either to make a build work.</li>
+<li><strong>Egress is a separate decision.</strong> <code>FOLDERHOST_SANDBOX_NET=0</code> cuts the network
+inside the sandbox; expect <code>pip install</code> and <code>git fetch</code> to fail when it is
+off. bubblewrap&#39;s <code>/etc</code> is read-only-bound, so <code>/etc/passwd</code> and machine
+identity stay visible.</li>
+</ul>
+<p>Verification is at startup, not continuously: <code>/selftest</code> is the honest check
+after the fact, and it decides the verdict on the host side rather than trusting
+a command&#39;s exit code.</p>
+<h2>What <code>/info</code> tells you</h2>
+<p><code>POST /info</code> carries the profile, its verdict and the words above — not a
+reassuring adjective:</p>
+<pre><code class="language-json">{
+  &quot;sandbox&quot;: &quot;none&quot;,
+  &quot;elevated&quot;: true,
+  &quot;isolated&quot;: false,
+  &quot;profile&quot;: {
+    &quot;profile&quot;: &quot;shared&quot;,
+    &quot;satisfied&quot;: false,
+    &quot;unmet&quot;: [&quot;The shared profile must not run elevated, but this process has root/Administrator rights, so the account boundary does not exist. Start folderhost as the dedicated account instead, for example &#39;sudo -u fhagent python -m folderhost up&#39;, or use the hardened profile&quot;],
+    &quot;requirements&quot;: [&quot;the process must not run elevated (no root, no Administrator)&quot;, &quot;…&quot;],
+    &quot;isolation&quot;: &quot;a separate account, not a sandbox: the operating system&#39;s file permissions are the boundary&quot;,
+    &quot;limitations&quot;: [&quot;a separate account is not a sandbox: a kernel or interpreter escape reaches the whole machine, because the kernel is shared&quot;, &quot;…&quot;],
+    &quot;privileges&quot;: &quot;this process has root/Administrator rights: a command through /exec can change anything on this machine&quot;,
+    &quot;account&quot;: &quot;root&quot;,
+    &quot;is_admin_account&quot;: true
+  }
+}
+</code></pre>
+<p>Read three fields before you trust an install: <code>satisfied</code>, <code>elevated</code> and
+<code>isolation</code>. If <code>satisfied</code> is false the server should not have started at all,
+and the fact that it did means something upstream — a supervisor, a container
+entrypoint — bypassed the startup check.</p>
+<h2>Install</h2>
+<pre><code class="language-bash"># Linux / macOS
+curl -fsSL https://raw.githubusercontent.com/chaudharyvivek1/folderhost/main/deploy/install.sh | bash
+./deploy/install.sh --profile shared
+</code></pre>
+<pre><code class="language-powershell"># Windows
+powershell -ExecutionPolicy Bypass -File deploy\install-windows.ps1
+powershell -ExecutionPolicy Bypass -File deploy\install-windows.ps1 -Profile shared
+</code></pre>
+<p>Both check Python ≥ 3.10, create <code>./venv</code>, install the three dependencies, write
+a <code>.env</code> with a fresh token if there is not one already, and print what the
+chosen profile does and does not isolate. Neither starts a service, changes a
+shell profile or touches the registry.</p>
+<ul>
+<li><code>--profile</code> / <code>-Profile</code> takes <code>personal</code>, <code>shared</code> or <code>hardened</code>; the default
+is <code>personal</code>, or <code>FOLDERHOST_PROFILE</code> when it is set.</li>
+<li>Creating an account and changing ACLs each ask first. <code>--yes</code> / <code>-Yes</code> skips
+the questions and is meant for unattended installs where a human has read this
+page — it does not make anything safer.</li>
+<li>Neither installer ever grants administrator rights to the account that runs
+commands, and both warn if the account is already in an administrator group.</li>
+<li>An elevated <code>personal</code> install writes <code>FOLDERHOST_ALLOW_ELEVATED=1</code> only after
+you confirm it; declining stops the install.</li>
+</ul>
+<h2>Updates</h2>
+<p>There is <strong>no self-updater</strong>, on purpose. A tool that holds a shell and can
+fetch and execute its own updates is a supply-chain risk larger than the
+convenience it buys.</p>
+<pre><code class="language-bash">git pull
+# read CHANGELOG.md, then
+python -m folderhost up
+</code></pre>
+<p><code>GET /healthz</code> returns the version, so a supervisor can watch it. <code>SECURITY.md</code>
+lists what each release changed.</p>
+<h2>Teams</h2>
+<p>There is no team object, and there does not need to be one. A person is a named
+token with a role:</p>
+<pre><code class="language-bash">FOLDERHOST_TOKENS=alice:&lt;tok&gt;:developer,bob:&lt;tok&gt;:operator,carol:&lt;tok&gt;:viewer
+FOLDERHOST_TOKEN_TTL=86400
+</code></pre>
+<p><code>POST /tokens</code> lists them with the time left; <code>POST /revoke {&quot;name&quot;}</code> removes
+one without a restart. A workspace can lower any of them (Phase 3), so
+<code>carol</code>&#39;s viewer token is a viewer everywhere and <code>bob</code>&#39;s operator token is a
+viewer in the read-only workspace.</p>
+<p>That is the whole model: role per token, ceiling per workspace, revocation per
+name. If you need groups, give the group a token. None of it is a substitute for
+a profile: roles bound what the API will <em>do</em>, the profile bounds what the
+machine will <em>allow</em>.</p>
+<h2>Plugins</h2>
+<p>A plugin is a <strong>declaration</strong>, not code:</p>
+<pre><code class="language-json">{&quot;tools&quot;: [
+  {&quot;name&quot;: &quot;compose.ps&quot;, &quot;summary&quot;: &quot;running containers&quot;, &quot;kind&quot;: &quot;read&quot;,
+   &quot;argv&quot;: [&quot;docker&quot;, &quot;compose&quot;, &quot;ps&quot;], &quot;timeout&quot;: 20}
+]}
+</code></pre>
+<pre><code class="language-bash">FOLDERHOST_PLUGINS=plugins.json
+</code></pre>
+<p>It appears in <code>POST /tools</code> with <code>plugin: true</code> and runs exactly like a built-in:
+fixed argv, no shell, a timeout, and the approval gate if <code>kind</code> is <code>mutate</code>.
+Nothing is imported and nothing is evaluated — a plugin cannot do anything the
+catalogue could not already do, which is the only kind of plugin worth having in
+a process that holds a shell.</p>
+<h2>The SDK</h2>
+<p><code>clients/python/folderhost_client.py</code>, standard library only:</p>
+<pre><code class="language-python">from folderhost_client import Client
+
+box = Client(&quot;https://your-tunnel.trycloudflare.com&quot;, token=&quot;…&quot;, workspace=&quot;app&quot;)
+box.info()[&quot;profile&quot;][&quot;satisfied&quot;]   # the field to check first
+box.info()[&quot;elevated&quot;]
+box.read(&quot;README.md&quot;)[&quot;content&quot;]
+box.write(&quot;notes.md&quot;, &quot;hello\n&quot;, if_sha256=box.read(&quot;notes.md&quot;)[&quot;sha256&quot;])
+box.exec(&quot;npm test&quot;, timeout=300)
+box.add_job(&quot;build&quot;, {&quot;dir&quot;: &quot;web&quot;})
+</code></pre>
+<p>Every method is one POST, so <code>box.call(&quot;/anything&quot;, {...})</code> reaches the rest of
+the API without waiting for a helper.</p>
+<h2>Before you call it production</h2>
+<ul>
+<li><input disabled="" type="checkbox"> <code>FOLDERHOST_PROFILE</code> is set explicitly in <code>.env</code>, not left to the default</li>
+<li><input disabled="" type="checkbox"> <code>POST /info</code> says <code>profile.satisfied: true</code> and names the profile you chose</li>
+<li><input disabled="" type="checkbox"> <code>POST /info</code> says <code>elevated: false</code>, or you have accepted the opt-in and
+written down why</li>
+<li><input disabled="" type="checkbox"> the profile&#39;s own requirement holds: unprivileged dedicated account for
+<code>shared</code>, a verified sandbox for <code>hardened</code></li>
+<li><input disabled="" type="checkbox"> <code>FOLDERHOST_APPROVALS=1</code> and the widget is reachable</li>
+<li><input disabled="" type="checkbox"> <code>FOLDERHOST_MIN_FREE_MB</code> set to something real</li>
+<li><input disabled="" type="checkbox"> A named tunnel, not a quick one, with Cloudflare Access in front</li>
+<li><input disabled="" type="checkbox"> <code>FOLDERHOST_AUDIT_LOG</code> set, and <code>POST /audit</code> returns entries</li>
+<li><input disabled="" type="checkbox"> <code>FOLDERHOST_ALLOW_IPS</code> if the callers have stable addresses</li>
+<li><input disabled="" type="checkbox"> No secrets inside the workspace — <code>.env</code>, keys, tokens</li>
+<li><input disabled="" type="checkbox"> <code>FOLDERHOST_TOKEN_TTL</code> set, and <code>/revoke</code> tested once</li>
+<li><input disabled="" type="checkbox"> A backup taken, and a restore tried at least once by hand</li>
+</ul>
+<p>That list is the honest difference between &quot;it works on my machine&quot; and
+&quot;somebody else can run it&quot;. The first four items are the ones that decide how
+much a mistake costs.</p>
+</article>
+    <footer class="foot">
+      <a href="https://github.com/chaudharyvivek1/folderhost/blob/main/docs/PRODUCTION.md">Edit docs/PRODUCTION.md on GitHub</a>
+      <span>·</span>
+      <a href="https://github.com/chaudharyvivek1/folderhost/tree/main/docs">All docs in the repository</a>
+    </footer>
+  </main>
+</div>
+<script src="site/site.js" defer></script>
+</body>
+</html>

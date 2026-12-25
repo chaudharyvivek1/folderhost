@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Phase 11 — Hub hardening · folderhost</title>
+<meta name="description" content="folderhost hosts a folder, not a PC: a small self-hosted HTTP API that exposes exactly one directory — run commands with it as the working directory, read and write files, with a password in front." />
+<link rel="stylesheet" href="site/site.css" />
+<script>try{var t=localStorage.getItem('docs-theme');document.documentElement.dataset.theme=(t==='light'||(!t&&matchMedia('(prefers-color-scheme: light)').matches))?'light':'dark';}catch(e){}</script>
+</head>
+<body data-page="roadmap-phase-11">
+<header class="top">
+  <a class="brand" href="index.html"><span class="dot"></span>folderhost</a>
+  <span class="tagline">Give a remote AI an API to exactly one folder on your machine — behind one password.</span>
+  <input id="q" type="search" placeholder="Filter pages…" aria-label="Filter pages" />
+  <a class="gh" href="https://github.com/chaudharyvivek1/folderhost" target="_blank" rel="noreferrer">GitHub ↗</a>
+  <button id="theme" type="button" aria-label="Toggle light and dark theme">◐</button>
+</header>
+<div class="layout">
+  <nav class="side" id="side"><div class="group" data-group="Home">
+  <p class="group-title">Home</p>
+  <ul><li><a href="docs-index.html" data-slug="docs-index">All pages</a></li><li><a href="index.html" data-slug="index">folderhost</a></li></ul>
+</div>
+<div class="group" data-group="docs">
+  <p class="group-title">Docs</p>
+  <ul><li><a href="ai-client.html" data-slug="ai-client">Plugging an AI into folderhost</a></li><li><a href="api.html" data-slug="api">API reference</a></li><li><a href="audit-1-17-0.html" data-slug="audit-1-17-0">Audit — 1.17.0</a></li><li><a href="audit-1-8-0.html" data-slug="audit-1-8-0">Phase 0 — baseline audit</a></li><li><a href="hub.html" data-slug="hub">The hub</a></li><li><a href="load-test.html" data-slug="load-test">Load and failure probe</a></li><li><a href="mcp.html" data-slug="mcp">MCP over HTTP</a></li><li><a href="multi-agent.html" data-slug="multi-agent">Several agents, one folder</a></li><li><a href="permissions.html" data-slug="permissions">Permissions</a></li><li><a href="phase-11-report.html" data-slug="phase-11-report">Phase 11 — verification report</a></li><li><a href="production.html" data-slug="production">Running it for real</a></li><li><a href="reliability.html" data-slug="reliability">Reliability</a></li><li><a href="spawn.html" data-slug="spawn">Long-running processes</a></li><li><a href="studio.html" data-slug="studio">FolderHost Studio</a></li><li><a href="tools.html" data-slug="tools">Developer tools</a></li><li><a href="workspaces.html" data-slug="workspaces">Workspaces</a></li></ul>
+</div>
+<div class="group" data-group="roadmap">
+  <p class="group-title">roadmap</p>
+  <ul><li><a href="roadmap-phase-00.html" data-slug="roadmap-phase-00">Phase 0 — Baseline audit</a></li><li><a href="roadmap-phase-01.html" data-slug="roadmap-phase-01">Phase 1 — Security hardening</a></li><li><a href="roadmap-phase-02.html" data-slug="roadmap-phase-02">Phase 2 — Universal AI integration</a></li><li><a href="roadmap-phase-03.html" data-slug="roadmap-phase-03">Phase 3 — Workspace and target management</a></li><li><a href="roadmap-phase-04.html" data-slug="roadmap-phase-04">Phase 4 — FolderHost Studio</a></li><li><a href="roadmap-phase-05.html" data-slug="roadmap-phase-05">Phase 5 — FolderHost Hub</a></li><li><a href="roadmap-phase-06.html" data-slug="roadmap-phase-06">Phase 6 — Developer and VPS tools</a></li><li><a href="roadmap-phase-07.html" data-slug="roadmap-phase-07">Phase 7 — Multi-agent collaboration</a></li><li><a href="roadmap-phase-08.html" data-slug="roadmap-phase-08">Phase 8 — Reliability and performance</a></li><li><a href="roadmap-phase-09.html" data-slug="roadmap-phase-09">Phase 9 — Production platform</a></li><li><a href="roadmap-phase-10.html" data-slug="roadmap-phase-10">Phase 10 — Mandatory independent audit</a></li><li><a href="roadmap-phase-11.html" data-slug="roadmap-phase-11">Phase 11 — Hub hardening</a></li><li><a href="roadmap-phase-12.html" data-slug="roadmap-phase-12">Phase 12 — MCP conformance</a></li><li><a href="roadmap-phase-13.html" data-slug="roadmap-phase-13">Phase 13 — Platform verification and Windows isolation</a></li><li><a href="roadmap-phase-14.html" data-slug="roadmap-phase-14">Phase 14 — Reliability gaps</a></li><li><a href="roadmap-phase-15.html" data-slug="roadmap-phase-15">Phase 15 — Documentation reconciliation and 2.0.0</a></li><li><a href="roadmap.html" data-slug="roadmap">FolderHost implementation pack</a></li><li><a href="roadmap-roadmap.html" data-slug="roadmap-roadmap">FolderHost — Master roadmap</a></li></ul>
+</div></nav>
+  <main class="content">
+    <p class="crumbs"><a href="index.html">folderhost</a> / roadmap</p>
+<article class="md"><h1>Phase 11 — Hub hardening</h1>
+<p><strong>Status:</strong> implemented on <code>feature/phase-11</code>, <strong>awaiting review</strong>. Evidence: <a href="phase-11-report.html">docs/PHASE-11-REPORT.md</a>.</p>
+<p>Nine confirmed defects, ordered by blast radius.</p>
+<h2>Scope</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Order</th>
+<th>ID</th>
+<th>Work</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1</td>
+<td>HUB-04</td>
+<td>Destination validation: refuse loopback, link-local, multicast and metadata addresses; re-check after DNS; allow an explicit opt-in for local devices</td>
+</tr>
+<tr>
+<td>2</td>
+<td>HUB-03</td>
+<td>Split the credential: <code>FOLDERHOST_HUB_TOKEN</code> administers, <code>FOLDERHOST_HUB_AGENT_TOKEN</code> only routes and lists</td>
+</tr>
+<tr>
+<td>3</td>
+<td>HUB-01</td>
+<td>Refuse <code>http://</code> unless the host resolves to loopback or the operator opts in</td>
+</tr>
+<tr>
+<td>4</td>
+<td>HUB-05</td>
+<td><code>asyncio.to_thread</code> at the three call sites; a bounded executor for probes</td>
+</tr>
+<tr>
+<td>5</td>
+<td>HUB-10</td>
+<td><code>ThreadPoolExecutor(min(16, devices))</code>, health cached for <code>HEALTH_TTL</code></td>
+</tr>
+<tr>
+<td>6</td>
+<td>HUB-06</td>
+<td>Hub timeout above the device maximum, configurable, with a distinct &quot;hub gave up&quot; error</td>
+</tr>
+<tr>
+<td>7</td>
+<td>HUB-07</td>
+<td>Cap the upstream read at <code>FOLDERHOST_HUB_MAX_RESPONSE</code>, truncate with a marker</td>
+</tr>
+<tr>
+<td>8</td>
+<td>HUB-08</td>
+<td>Explicit Windows ACL on the registry file</td>
+</tr>
+<tr>
+<td>9</td>
+<td>HUB-09</td>
+<td>Load <code>.env</code> through <code>folderhost/envfile.py</code> before reading settings</td>
+</tr>
+<tr>
+<td>10</td>
+<td>HUB-02</td>
+<td>Regression test only: a redirect must never carry the device token</td>
+</tr>
+</tbody></table></div>
+<h2>Exit criteria</h2>
+<ul>
+<li><input checked="" disabled="" type="checkbox"> A regression test per finding — 34 in <code>tests/test_hub_security.py</code></li>
+<li><input checked="" disabled="" type="checkbox"> <code>SECURITY.md</code> §23 documents the hub&#39;s trust model and its credentials</li>
+<li><input checked="" disabled="" type="checkbox"> No hub route can be made to contact an address the operator did not choose</li>
+<li><input checked="" disabled="" type="checkbox"> The audit&#39;s reproductions no longer reproduce</li>
+<li><input checked="" disabled="" type="checkbox"> CI green on ubuntu, windows and macos (run 49294199563)</li>
+</ul>
+</article>
+    <footer class="foot">
+      <a href="https://github.com/chaudharyvivek1/folderhost/blob/main/docs/roadmap/PHASE-11.md">Edit docs/roadmap/PHASE-11.md on GitHub</a>
+      <span>·</span>
+      <a href="https://github.com/chaudharyvivek1/folderhost/tree/main/docs">All docs in the repository</a>
+    </footer>
+  </main>
+</div>
+<script src="site/site.js" defer></script>
+</body>
+</html>

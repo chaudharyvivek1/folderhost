@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Reliability · folderhost</title>
+<meta name="description" content="folderhost hosts a folder, not a PC: a small self-hosted HTTP API that exposes exactly one directory — run commands with it as the working directory, read and write files, with a password in front." />
+<link rel="stylesheet" href="site/site.css" />
+<script>try{var t=localStorage.getItem('docs-theme');document.documentElement.dataset.theme=(t==='light'||(!t&&matchMedia('(prefers-color-scheme: light)').matches))?'light':'dark';}catch(e){}</script>
+</head>
+<body data-page="reliability">
+<header class="top">
+  <a class="brand" href="index.html"><span class="dot"></span>folderhost</a>
+  <span class="tagline">Give a remote AI an API to exactly one folder on your machine — behind one password.</span>
+  <input id="q" type="search" placeholder="Filter pages…" aria-label="Filter pages" />
+  <a class="gh" href="https://github.com/chaudharyvivek1/folderhost" target="_blank" rel="noreferrer">GitHub ↗</a>
+  <button id="theme" type="button" aria-label="Toggle light and dark theme">◐</button>
+</header>
+<div class="layout">
+  <nav class="side" id="side"><div class="group" data-group="Home">
+  <p class="group-title">Home</p>
+  <ul><li><a href="docs-index.html" data-slug="docs-index">All pages</a></li><li><a href="index.html" data-slug="index">folderhost</a></li></ul>
+</div>
+<div class="group" data-group="docs">
+  <p class="group-title">Docs</p>
+  <ul><li><a href="ai-client.html" data-slug="ai-client">Plugging an AI into folderhost</a></li><li><a href="api.html" data-slug="api">API reference</a></li><li><a href="audit-1-17-0.html" data-slug="audit-1-17-0">Audit — 1.17.0</a></li><li><a href="audit-1-8-0.html" data-slug="audit-1-8-0">Phase 0 — baseline audit</a></li><li><a href="hub.html" data-slug="hub">The hub</a></li><li><a href="load-test.html" data-slug="load-test">Load and failure probe</a></li><li><a href="mcp.html" data-slug="mcp">MCP over HTTP</a></li><li><a href="multi-agent.html" data-slug="multi-agent">Several agents, one folder</a></li><li><a href="permissions.html" data-slug="permissions">Permissions</a></li><li><a href="phase-11-report.html" data-slug="phase-11-report">Phase 11 — verification report</a></li><li><a href="production.html" data-slug="production">Running it for real</a></li><li><a href="reliability.html" data-slug="reliability">Reliability</a></li><li><a href="spawn.html" data-slug="spawn">Long-running processes</a></li><li><a href="studio.html" data-slug="studio">FolderHost Studio</a></li><li><a href="tools.html" data-slug="tools">Developer tools</a></li><li><a href="workspaces.html" data-slug="workspaces">Workspaces</a></li></ul>
+</div>
+<div class="group" data-group="roadmap">
+  <p class="group-title">roadmap</p>
+  <ul><li><a href="roadmap-phase-00.html" data-slug="roadmap-phase-00">Phase 0 — Baseline audit</a></li><li><a href="roadmap-phase-01.html" data-slug="roadmap-phase-01">Phase 1 — Security hardening</a></li><li><a href="roadmap-phase-02.html" data-slug="roadmap-phase-02">Phase 2 — Universal AI integration</a></li><li><a href="roadmap-phase-03.html" data-slug="roadmap-phase-03">Phase 3 — Workspace and target management</a></li><li><a href="roadmap-phase-04.html" data-slug="roadmap-phase-04">Phase 4 — FolderHost Studio</a></li><li><a href="roadmap-phase-05.html" data-slug="roadmap-phase-05">Phase 5 — FolderHost Hub</a></li><li><a href="roadmap-phase-06.html" data-slug="roadmap-phase-06">Phase 6 — Developer and VPS tools</a></li><li><a href="roadmap-phase-07.html" data-slug="roadmap-phase-07">Phase 7 — Multi-agent collaboration</a></li><li><a href="roadmap-phase-08.html" data-slug="roadmap-phase-08">Phase 8 — Reliability and performance</a></li><li><a href="roadmap-phase-09.html" data-slug="roadmap-phase-09">Phase 9 — Production platform</a></li><li><a href="roadmap-phase-10.html" data-slug="roadmap-phase-10">Phase 10 — Mandatory independent audit</a></li><li><a href="roadmap-phase-11.html" data-slug="roadmap-phase-11">Phase 11 — Hub hardening</a></li><li><a href="roadmap-phase-12.html" data-slug="roadmap-phase-12">Phase 12 — MCP conformance</a></li><li><a href="roadmap-phase-13.html" data-slug="roadmap-phase-13">Phase 13 — Platform verification and Windows isolation</a></li><li><a href="roadmap-phase-14.html" data-slug="roadmap-phase-14">Phase 14 — Reliability gaps</a></li><li><a href="roadmap-phase-15.html" data-slug="roadmap-phase-15">Phase 15 — Documentation reconciliation and 2.0.0</a></li><li><a href="roadmap.html" data-slug="roadmap">FolderHost implementation pack</a></li><li><a href="roadmap-roadmap.html" data-slug="roadmap-roadmap">FolderHost — Master roadmap</a></li></ul>
+</div></nav>
+  <main class="content">
+    <p class="crumbs"><a href="index.html">folderhost</a> / docs</p>
+<article class="md"><h1>Reliability</h1>
+<p>What survives a crash, what stops a disk filling up, and how to get a copy of a
+workspace.</p>
+<h2>Processes across a restart</h2>
+<p>The spawn registry used to be memory only. A hard crash left processes running
+with no id to kill them through the API, and nothing to say they had ever
+existed.</p>
+<p>Every <code>/spawn</code> is now journalled to <code>.folderhost/processes.json</code>. After a
+restart:</p>
+<pre><code class="language-bash">curl -sS $URL/orphans -H &quot;Authorization: Bearer $TOK&quot; -d &#39;{}&#39;
+</code></pre>
+<pre><code class="language-json">{&quot;orphans&quot;:[{&quot;id&quot;:&quot;9be9dc64&quot;,&quot;pid&quot;:53552,&quot;name&quot;:&quot;next-dev&quot;,&quot;cmd&quot;:&quot;npm run dev&quot;,
+             &quot;cwd&quot;:&quot;web&quot;,&quot;started_at&quot;:1765000000.0,&quot;alive&quot;:true}],
+ &quot;note&quot;:&quot;nothing is killed automatically: a reused pid would make that a way to
+         kill an unrelated process&quot;}
+</code></pre>
+<p><strong>Nothing is killed automatically, on purpose.</strong> Between a crash and the
+restart, the operating system may have handed that pid to something else;
+killing by number would then be a way to stop an unrelated process. The server
+reports and you decide — <code>kill &lt;pid&gt;</code> from a shell, or <code>taskkill /PID</code> on
+Windows.</p>
+<p>A graceful shutdown still stops every tracked process. The journal is for the
+ungraceful case.</p>
+<h2>The disk floor</h2>
+<pre><code class="language-bash">FOLDERHOST_MIN_FREE_MB=500
+</code></pre>
+<p><code>/write</code>, <code>/patch</code> and <code>/spawn</code> refuse with <code>507</code> when the volume has less free
+space than that, before anything is created. The floor is on the <strong>volume</strong>, not
+the workspace, because a full disk breaks the whole machine and stopping at
+&quot;nearly full&quot; is the only useful place to stop.</p>
+<pre><code class="language-bash">curl -sS $URL/quota -H &quot;Authorization: Bearer $TOK&quot; -d &#39;{}&#39;
+{&quot;free_bytes&quot;:63825068032,&quot;floor_bytes&quot;:524288000,&quot;ok&quot;:true}
+</code></pre>
+<h2>Backups</h2>
+<pre><code class="language-bash">curl -sS $URL/backup -H &quot;Authorization: Bearer $TOK&quot; -d &#39;{}&#39;
+{&quot;name&quot;:&quot;20261214-120243-b86f.tar.gz&quot;,&quot;bytes&quot;:184320,&quot;files&quot;:412,&quot;duration_ms&quot;:180}
+</code></pre>
+<p>A tar.gz of the workspace, written to <code>.folderhost/backups/</code> and pruned to
+<code>FOLDERHOST_BACKUP_KEEP</code> (default 5). It skips what should not be in a backup:
+<code>.folderhost</code>, <code>.folderhost-tmp</code>, <code>.git</code>, <code>node_modules</code>, <code>dist</code>, <code>build</code>,
+<code>__pycache__</code>, <code>.venv</code>.</p>
+<p><code>POST /backups</code> lists them, <code>POST /backup/delete {&quot;name&quot;}</code> removes one, and a
+name is always a plain file name — <code>../../etc/passwd</code> is refused.</p>
+<p><strong>This is a copy, not a backup strategy.</strong> It lives on the same disk, it runs
+when you ask, and nothing schedules it. It is what you take before something
+risky. For a real backup, copy these archives somewhere else, or use <code>git</code>.</p>
+<h2>Resumable uploads</h2>
+<p><code>/write</code> takes a whole file in one request, which is fine for a source file and
+hopeless for a 2 GB archive over a link that drops. Appending with
+<code>&quot;append&quot;: true</code> looked like the fix and is not one: an append is not atomic,
+so two senders resuming the same path interleave into a file that is neither of
+theirs and nothing tells you it happened.</p>
+<p>Phase 14 adds a chunked upload in <code>folderhost/uploads.py</code>. It is staged, it is
+checked, and it cannot interleave. The routes below are thin wrappers in
+<code>api.py</code>; every rule in this section is enforced in the module, so the same
+behaviour is available to anything that imports it.</p>
+<pre><code class="language-bash"># 1. begin: say what you are sending, and how big it is
+curl -sS $URL/uploads -H &quot;Authorization: Bearer $TOK&quot; \
+  -d &#39;{&quot;path&quot;:&quot;big.bin&quot;,&quot;size&quot;:5242880,&quot;sha256&quot;:&quot;9f2c…&quot;}&#39;
+{&quot;upload_id&quot;:&quot;1f4d9a2c8b7e6035&quot;,&quot;offset&quot;:0,&quot;size&quot;:5242880,&quot;path&quot;:&quot;big.bin&quot;}
+
+# 2. chunks, each declaring the offset it belongs at
+curl -sS $URL/uploads/chunk -H &quot;Authorization: Bearer $TOK&quot; \
+  -d &#39;{&quot;upload_id&quot;:&quot;1f4d9a2c8b7e6035&quot;,&quot;offset&quot;:0,&quot;data&quot;:&quot;&lt;base64&gt;&quot;}&#39;
+{&quot;upload_id&quot;:&quot;1f4d9a2c8b7e6035&quot;,&quot;received&quot;:1048576,&quot;offset&quot;:1048576,
+ &quot;size&quot;:5242880,&quot;complete&quot;:false}
+
+# 3. after a dropped connection, ask where you got to
+curl -sS $URL/uploads/stat -H &quot;Authorization: Bearer $TOK&quot; \
+  -d &#39;{&quot;upload_id&quot;:&quot;1f4d9a2c8b7e6035&quot;}&#39;
+{&quot;upload_id&quot;:&quot;1f4d9a2c8b7e6035&quot;,&quot;offset&quot;:3145728,&quot;size&quot;:5242880,&quot;age_s&quot;:42.0}
+
+# 4. finish: verify, then move into place
+curl -sS $URL/uploads/finish -H &quot;Authorization: Bearer $TOK&quot; \
+  -d &#39;{&quot;upload_id&quot;:&quot;1f4d9a2c8b7e6035&quot;}&#39;
+{&quot;path&quot;:&quot;big.bin&quot;,&quot;bytes&quot;:5242880,&quot;sha256&quot;:&quot;9f2c…&quot;}
+</code></pre>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Route</th>
+<th>Body</th>
+<th>Does</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>POST /uploads</code></td>
+<td><code>path</code>, <code>size?</code>, <code>sha256?</code></td>
+<td>open an upload; nothing is written at <code>path</code></td>
+</tr>
+<tr>
+<td><code>POST /uploads/chunk</code></td>
+<td><code>upload_id</code>, <code>offset</code>, <code>data</code> (base64)</td>
+<td>append one chunk at <code>offset</code></td>
+</tr>
+<tr>
+<td><code>POST /uploads/stat</code></td>
+<td><code>upload_id</code></td>
+<td>where it got to</td>
+</tr>
+<tr>
+<td><code>POST /uploads/finish</code></td>
+<td><code>upload_id</code></td>
+<td>verify size and hash, then <code>os.replace</code></td>
+</tr>
+<tr>
+<td><code>POST /uploads/abort</code></td>
+<td><code>upload_id</code></td>
+<td>throw the partial file away</td>
+</tr>
+<tr>
+<td><code>POST /uploads/pending</code></td>
+<td>—</td>
+<td>every upload still waiting</td>
+</tr>
+</tbody></table></div>
+<h3>It cannot interleave</h3>
+<p>A chunk declares the offset it belongs at. If that is not where the file
+currently ends, the chunk is refused and the message carries both numbers:</p>
+<pre><code class="language-json">{&quot;detail&quot;: &quot;upload 1f4d9a2c8b7e6035: chunk claims offset 0 but 1048576 bytes are
+            already written. Resume from offset 1048576, or abort and start again.&quot;}
+</code></pre>
+<p>That is the whole defence, and it is enough: two senders racing the same upload
+cannot both be right about the offset, and the loser is told to look again
+rather than quietly corrupting the file. <code>offset</code> is the only ordering the
+server trusts, and it is compared against the file on disk, not against a
+counter in memory.</p>
+<h3>Nothing partial at the destination</h3>
+<p>Chunks land in <code>&lt;root&gt;/.folderhost-tmp/uploads/&lt;upload_id&gt;.part</code>. The
+destination path is written exactly once, by <code>os.replace</code>, and only after:</p>
+<ul>
+<li>the byte count matches the declared <code>size</code> (if one was declared), and</li>
+<li>the <code>sha256</code> of the staged file matches the declared hash (if one was
+declared).</li>
+</ul>
+<p>A mismatch raises and <strong>leaves the destination untouched</strong> — an existing file
+at that path keeps its old contents. The staged file is kept, so a short upload
+can be topped up and finished again; a wrong hash has to be aborted and resent.</p>
+<p>Declaring neither <code>size</code> nor <code>sha256</code> is allowed and gives you an atomic
+replace with no verification. Declare at least the size: it is the cheap half.</p>
+<h3>A restart does not lose the work</h3>
+<p>Upload state is in memory plus a JSON manifest at
+<code>.folderhost-tmp/uploads/manifest.json</code>. After a restart the manifest is read
+back, and the size of each <code>.part</code> file is taken as the truth — a crash between
+the write and the manifest update leaves the record one chunk behind, and
+trusting the file instead of the record is what stops that wedging every later
+chunk.</p>
+<pre><code class="language-bash">curl -sS $URL/uploads/pending -H &quot;Authorization: Bearer $TOK&quot; -d &#39;{}&#39;
+{&quot;uploads&quot;:[{&quot;upload_id&quot;:&quot;1f4d9a2c8b7e6035&quot;,&quot;path&quot;:&quot;big.bin&quot;,&quot;offset&quot;:3145728,
+             &quot;size&quot;:5242880,&quot;age_s&quot;:1800.0}]}
+</code></pre>
+<p>That is the abandoned-upload report: a sender that died mid-file shows up here
+with the offset it reached, and it can resume from it or be aborted.</p>
+<h3>Abandoned uploads are pruned</h3>
+<p>A <code>.part</code> file nobody has touched for <code>FOLDERHOST_UPLOAD_TTL</code> seconds (default
+86400) is deleted the next time the store is touched — no sweeper thread, the
+same lazy expiry the queue uses. Aborting deletes immediately.</p>
+<p>The temp files live under <code>.folderhost-tmp</code>, which <code>/read</code> and <code>/list</code> already
+refuse to serve, so a staged file cannot be pulled back out through the API.
+They do count against the volume: the same <code>FOLDERHOST_MIN_FREE_MB</code> floor
+applies, so a full disk refuses <code>POST /uploads</code> before the first chunk rather
+than after the last.</p>
+<h3>The jail still applies</h3>
+<p>A destination goes through <code>folderhost.security.resolve_in_root</code>, exactly like
+<code>/write</code>. <code>../../etc/passwd</code>, an absolute path outside the root, a symlink
+pointing out of it, and a NUL byte are all refused before a temp file is
+created. The upload temp area itself is not a legal destination.</p>
+<h3>What is still not there</h3>
+<ul>
+<li><strong>No parallel chunks.</strong> One upload is one ordered stream; there is no way to
+send chunks 3 and 4 at the same time. Deliberate: parallel chunks need a
+bitmap and a lock per offset, which is a different and much larger feature.</li>
+<li><strong>No resume across a changed <code>size</code>.</strong> The declaration is made once. Getting
+it wrong means abort and begin again.</li>
+<li><strong>No per-upload ownership.</strong> An <code>upload_id</code> is a bearer token: whoever holds
+it can send chunks to it. Treat it like one.</li>
+</ul>
+<h2>What this does not do</h2>
+<ul>
+<li><strong>No per-workspace size quota.</strong> Only the volume floor. Counting a workspace
+on every write costs more than it is worth.</li>
+<li><strong>No scheduled backups, no off-site copy, no restore endpoint.</strong> Restoring is
+<code>tar -xzf</code> by hand, which is the right level of ceremony for something that
+can overwrite a workspace.</li>
+<li><strong>No automatic orphan cleanup.</strong> See above: a pid is not an identity.</li>
+</ul>
+</article>
+    <footer class="foot">
+      <a href="https://github.com/chaudharyvivek1/folderhost/blob/main/docs/RELIABILITY.md">Edit docs/RELIABILITY.md on GitHub</a>
+      <span>·</span>
+      <a href="https://github.com/chaudharyvivek1/folderhost/tree/main/docs">All docs in the repository</a>
+    </footer>
+  </main>
+</div>
+<script src="site/site.js" defer></script>
+</body>
+</html>

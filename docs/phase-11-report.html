@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Phase 11 — verification report · folderhost</title>
+<meta name="description" content="folderhost hosts a folder, not a PC: a small self-hosted HTTP API that exposes exactly one directory — run commands with it as the working directory, read and write files, with a password in front." />
+<link rel="stylesheet" href="site/site.css" />
+<script>try{var t=localStorage.getItem('docs-theme');document.documentElement.dataset.theme=(t==='light'||(!t&&matchMedia('(prefers-color-scheme: light)').matches))?'light':'dark';}catch(e){}</script>
+</head>
+<body data-page="phase-11-report">
+<header class="top">
+  <a class="brand" href="index.html"><span class="dot"></span>folderhost</a>
+  <span class="tagline">Give a remote AI an API to exactly one folder on your machine — behind one password.</span>
+  <input id="q" type="search" placeholder="Filter pages…" aria-label="Filter pages" />
+  <a class="gh" href="https://github.com/chaudharyvivek1/folderhost" target="_blank" rel="noreferrer">GitHub ↗</a>
+  <button id="theme" type="button" aria-label="Toggle light and dark theme">◐</button>
+</header>
+<div class="layout">
+  <nav class="side" id="side"><div class="group" data-group="Home">
+  <p class="group-title">Home</p>
+  <ul><li><a href="docs-index.html" data-slug="docs-index">All pages</a></li><li><a href="index.html" data-slug="index">folderhost</a></li></ul>
+</div>
+<div class="group" data-group="docs">
+  <p class="group-title">Docs</p>
+  <ul><li><a href="ai-client.html" data-slug="ai-client">Plugging an AI into folderhost</a></li><li><a href="api.html" data-slug="api">API reference</a></li><li><a href="audit-1-17-0.html" data-slug="audit-1-17-0">Audit — 1.17.0</a></li><li><a href="audit-1-8-0.html" data-slug="audit-1-8-0">Phase 0 — baseline audit</a></li><li><a href="hub.html" data-slug="hub">The hub</a></li><li><a href="load-test.html" data-slug="load-test">Load and failure probe</a></li><li><a href="mcp.html" data-slug="mcp">MCP over HTTP</a></li><li><a href="multi-agent.html" data-slug="multi-agent">Several agents, one folder</a></li><li><a href="permissions.html" data-slug="permissions">Permissions</a></li><li><a href="phase-11-report.html" data-slug="phase-11-report">Phase 11 — verification report</a></li><li><a href="production.html" data-slug="production">Running it for real</a></li><li><a href="reliability.html" data-slug="reliability">Reliability</a></li><li><a href="spawn.html" data-slug="spawn">Long-running processes</a></li><li><a href="studio.html" data-slug="studio">FolderHost Studio</a></li><li><a href="tools.html" data-slug="tools">Developer tools</a></li><li><a href="workspaces.html" data-slug="workspaces">Workspaces</a></li></ul>
+</div>
+<div class="group" data-group="roadmap">
+  <p class="group-title">roadmap</p>
+  <ul><li><a href="roadmap-phase-00.html" data-slug="roadmap-phase-00">Phase 0 — Baseline audit</a></li><li><a href="roadmap-phase-01.html" data-slug="roadmap-phase-01">Phase 1 — Security hardening</a></li><li><a href="roadmap-phase-02.html" data-slug="roadmap-phase-02">Phase 2 — Universal AI integration</a></li><li><a href="roadmap-phase-03.html" data-slug="roadmap-phase-03">Phase 3 — Workspace and target management</a></li><li><a href="roadmap-phase-04.html" data-slug="roadmap-phase-04">Phase 4 — FolderHost Studio</a></li><li><a href="roadmap-phase-05.html" data-slug="roadmap-phase-05">Phase 5 — FolderHost Hub</a></li><li><a href="roadmap-phase-06.html" data-slug="roadmap-phase-06">Phase 6 — Developer and VPS tools</a></li><li><a href="roadmap-phase-07.html" data-slug="roadmap-phase-07">Phase 7 — Multi-agent collaboration</a></li><li><a href="roadmap-phase-08.html" data-slug="roadmap-phase-08">Phase 8 — Reliability and performance</a></li><li><a href="roadmap-phase-09.html" data-slug="roadmap-phase-09">Phase 9 — Production platform</a></li><li><a href="roadmap-phase-10.html" data-slug="roadmap-phase-10">Phase 10 — Mandatory independent audit</a></li><li><a href="roadmap-phase-11.html" data-slug="roadmap-phase-11">Phase 11 — Hub hardening</a></li><li><a href="roadmap-phase-12.html" data-slug="roadmap-phase-12">Phase 12 — MCP conformance</a></li><li><a href="roadmap-phase-13.html" data-slug="roadmap-phase-13">Phase 13 — Platform verification and Windows isolation</a></li><li><a href="roadmap-phase-14.html" data-slug="roadmap-phase-14">Phase 14 — Reliability gaps</a></li><li><a href="roadmap-phase-15.html" data-slug="roadmap-phase-15">Phase 15 — Documentation reconciliation and 2.0.0</a></li><li><a href="roadmap.html" data-slug="roadmap">FolderHost implementation pack</a></li><li><a href="roadmap-roadmap.html" data-slug="roadmap-roadmap">FolderHost — Master roadmap</a></li></ul>
+</div></nav>
+  <main class="content">
+    <p class="crumbs"><a href="index.html">folderhost</a> / docs</p>
+<article class="md"><h1>Phase 11 — verification report</h1>
+<p>Target 1.18.0. Branch <code>feature/phase-11</code>. <strong>Not merged.</strong></p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Tests</td>
+<td><strong>644 passed, 1 skipped</strong> on Linux; 3 skipped on Windows (platform-specific)</td>
+</tr>
+<tr>
+<td>CI</td>
+<td><strong>ubuntu-latest, windows-latest, macos-latest — all green</strong>, run 49294199563</td>
+</tr>
+<tr>
+<td>Compatibility</td>
+<td>no route removed, no request shape changed; every new hub setting has a safe default</td>
+</tr>
+<tr>
+<td>Rollback</td>
+<td><code>git revert</code> the merge commit, or pin the previous tag — the registry file format is unchanged</td>
+</tr>
+</tbody></table></div>
+<p>The CI line is the one that matters: this is the first green matrix in the
+project&#39;s history. Every push since the workflow was added had failed on at
+least one platform (see AUD-07 below).</p>
+<h2>Wave 1 — SSRF and authorization</h2>
+<h3>HUB-04 — destination validation</h3>
+<ul>
+<li><strong>Reproduction:</strong> <code>Registry.upsert</code> accepted <code>http://169.254.169.254/latest/meta-data/</code>,
+<code>http://127.0.0.1:22/</code> and <code>http://localhost:8787/read</code>; the hub would POST to
+any of them with a bearer token.</li>
+<li><strong>Root cause:</strong> the only check was <code>url.startswith((&quot;http://&quot;, &quot;https://&quot;))</code>.</li>
+<li><strong>Fix:</strong> <code>folderhost/hubnet.py</code>. <code>validate()</code> canonicalises and refuses embedded
+credentials, backslashes, control characters, non-ASCII hosts, unknown schemes,
+ports outside the allowlist, cloud metadata by name <em>and</em> by resolved address,
+and loopback / link-local / private / multicast / reserved addresses unless the
+operator opts in. <code>fetch()</code> then re-checks the peer address after connecting, so
+a name that resolves to something else between validation and connection is
+caught before a byte is sent.</li>
+<li><strong>Regression tests:</strong> <code>tests/test_hub_security.py::test_hub_04_*</code> (14 cases),
+plus <code>test_a_persisted_device_is_revalidated_on_load</code>.</li>
+<li><strong>Result:</strong> pass on all three platforms.</li>
+<li><strong>Remaining limitation:</strong> a name can still resolve to a <em>different approved</em>
+address; the allowlist is by name, not by pinned IP. Documented.</li>
+</ul>
+<h3>HUB-03 — identities and capabilities</h3>
+<ul>
+<li><strong>Reproduction:</strong> one token guarded <code>/devices</code>, <code>/devices/remove</code> and <code>/route</code>
+alike; an agent that could only send requests could also register a device
+pointing anywhere.</li>
+<li><strong>Root cause:</strong> a single <code>require_token</code> dependency.</li>
+<li><strong>Fix:</strong> <code>folderhost/hubauth.py</code>. Identities carry capabilities; <code>admin</code>,
+<code>operator</code>, <code>agent</code> and <code>observer</code> roles; a closed <code>HUB_ROUTE_CAPABILITY</code> map so
+an unknown device route is refused; an agent token equal to the admin token is
+refused at startup.</li>
+<li><strong>Regression tests:</strong> <code>test_hub_03_*</code> (4), <code>test_an_unknown_route_is_not_forwardable</code>,
+plus the negative cases in <code>tests/test_hub.py</code>.</li>
+<li><strong>Result:</strong> pass.</li>
+<li><strong>Remaining limitation:</strong> device-level and workspace-level permissions still do
+the fine-grained work — the hub only decides what it will forward. That is the
+documented intersection rule, not an oversight.</li>
+</ul>
+<h2>Wave 2 — transport and credentials</h2>
+<ul>
+<li><strong>HUB-01</strong> — plain <code>http://</code> is refused unless the host is loopback or
+<code>FOLDERHOST_HUB_ALLOW_PLAINTEXT=1</code>. Tests: <code>test_hub_01_*</code> (3).</li>
+<li><strong>HUB-08</strong> — registry written <code>0600</code> on POSIX, with an explicit <code>icacls</code> ACL
+(<code>/inheritance:r</code>, user + SYSTEM) on Windows. Tests: <code>test_hub_08_*</code> (2).</li>
+<li><strong>HUB-02</strong> — <strong>not reproduced</strong>; <code>http.client</code> is now used directly and follows
+no redirects at all, so the class of defect is removed rather than mitigated.
+Test: <code>test_hub_02_a_redirect_is_not_followed</code>, <code>test_hub_02_the_token_is_not_sent_anywhere_else</code>.</li>
+<li>Credentials are never in a response (<code>as_dict(reveal=False)</code>), never printed at
+startup, and the registry is replaced atomically (<code>os.replace</code>).</li>
+</ul>
+<h2>Wave 3 — reliability</h2>
+<ul>
+<li><strong>HUB-05</strong> — <code>asyncio.to_thread</code> at all three blocking call sites. Test proves
+the probe runs off the event-loop thread.</li>
+<li><strong>HUB-06</strong> — <code>FOLDERHOST_HUB_TIMEOUT</code> (default 20s, must exceed the device&#39;s
+<code>/exec</code> allowance); a hub timeout says <em>the command may still be running there</em>.</li>
+<li><strong>HUB-07</strong> — responses capped at <code>FOLDERHOST_HUB_MAX_RESPONSE</code> (default 10 MB),
+truncated with a marker. Test reads a 4 MB body against a 1 KB cap.</li>
+<li><strong>HUB-10</strong> — one <code>ThreadPoolExecutor(MAX_PROBES=16)</code> per process, shared by every
+hub instance. Test counts the pool threads at peak.</li>
+<li>Added: per-identity in-flight limit (backpressure), no automatic retry of
+non-idempotent operations (a forward is never retried).</li>
+</ul>
+<h2>Wave 4 — configuration</h2>
+<ul>
+<li><strong>HUB-09</strong> — <code>load_env()</code> reads <code>.env</code> (cwd, then the project) without
+overriding the environment. Precedence: <strong>process environment &gt; <code>.env</code> &gt;
+defaults</strong>. Startup prints the files it read and the identity <em>names</em> it has;
+never a value. Tests: <code>test_hub_09_*</code> (2).</li>
+</ul>
+<h2>Cross-platform — AUD-07</h2>
+<p>The matrix had been <strong>red on every push since it was added</strong>. The failures were
+real, not flakes:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Platform</th>
+<th>Cause</th>
+<th>Fix</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Windows</td>
+<td>fixtures written in text mode → CRLF → 15 exact-content assertions failed</td>
+<td><code>tests/conftest.py</code> writes LF on every platform</td>
+</tr>
+<tr>
+<td>Windows</td>
+<td><code>python -c &quot;&lt;200 KB expression&gt;&quot;</code> exits 1 with no output through <code>cmd.exe</code></td>
+<td>cap tested directly against <code>executor._clip</code>; the end-to-end version is POSIX-only with that reason in the skip</td>
+</tr>
+<tr>
+<td>Windows</td>
+<td>the <code>netstat</code> sample line was the <code>ss</code> format; an ACL test asserted POSIX-only behaviour</td>
+<td>platform-aware sample; <code>skipif</code></td>
+</tr>
+<tr>
+<td>macOS</td>
+<td>a spawned interpreter cannot accept inbound connections on the runner (connection times out, child alive)</td>
+<td>launcher tests serve in-process; the end-to-end tests still spawn folderhost</td>
+</tr>
+<tr>
+<td>Ubuntu</td>
+<td>the sandbox assertion asserted the <em>runner&#39;s</em> capabilities</td>
+<td>assert a known sandbox and that <code>confined</code> agrees with it</td>
+</tr>
+</tbody></table></div>
+<p>Skipped tests are reported, not hidden: 1 skipped on Linux (a platform-conditional
+installer test), 3 on Windows (POSIX-only end-to-end cap and ACL assertions).</p>
+<h2>What is still open</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>ID</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>AUD-01 cancellation propagation</td>
+<td>open — Phase 12</td>
+</tr>
+<tr>
+<td>AUD-02 authorization code + PKCE</td>
+<td>open — Phase 12</td>
+</tr>
+<tr>
+<td>AUD-03 real MCP client verification</td>
+<td><strong>open — no client has been connected</strong></td>
+</tr>
+<tr>
+<td>AUD-04 per-job ownership</td>
+<td>open — Phase 14</td>
+</tr>
+<tr>
+<td>AUD-05 <code>/spawn</code> per workspace</td>
+<td>open — Phase 14</td>
+</tr>
+<tr>
+<td>AUD-06 Windows process isolation</td>
+<td>open — Phase 13, the decision is the operator&#39;s</td>
+</tr>
+<tr>
+<td>AUD-07 cross-platform CI</td>
+<td><strong>closed</strong> — green on three platforms</td>
+</tr>
+</tbody></table></div>
+<h2>Rollback</h2>
+<ol>
+<li><code>git revert -m 1 &lt;merge-commit&gt;</code> and redeploy — the hub registry format is
+unchanged, so an existing <code>hub-devices.json</code> still loads.</li>
+<li>If a policy refuses a device that used to work, the error names the exact
+setting: <code>FOLDERHOST_HUB_ALLOW_PRIVATE</code>, <code>..._ALLOW_LOOPBACK</code>,
+<code>..._ALLOWED_HOSTS</code>. Nothing is refused without saying why.</li>
+<li><code>FOLDERHOST_HUB_AGENT_TOKEN</code> is optional; without it the hub behaves as it did
+before for a single admin token.</li>
+</ol>
+</article>
+    <footer class="foot">
+      <a href="https://github.com/chaudharyvivek1/folderhost/blob/main/docs/PHASE-11-REPORT.md">Edit docs/PHASE-11-REPORT.md on GitHub</a>
+      <span>·</span>
+      <a href="https://github.com/chaudharyvivek1/folderhost/tree/main/docs">All docs in the repository</a>
+    </footer>
+  </main>
+</div>
+<script src="site/site.js" defer></script>
+</body>
+</html>

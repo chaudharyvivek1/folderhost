@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Audit — 1.17.0 · folderhost</title>
+<meta name="description" content="folderhost hosts a folder, not a PC: a small self-hosted HTTP API that exposes exactly one directory — run commands with it as the working directory, read and write files, with a password in front." />
+<link rel="stylesheet" href="site/site.css" />
+<script>try{var t=localStorage.getItem('docs-theme');document.documentElement.dataset.theme=(t==='light'||(!t&&matchMedia('(prefers-color-scheme: light)').matches))?'light':'dark';}catch(e){}</script>
+</head>
+<body data-page="audit-1-17-0">
+<header class="top">
+  <a class="brand" href="index.html"><span class="dot"></span>folderhost</a>
+  <span class="tagline">Give a remote AI an API to exactly one folder on your machine — behind one password.</span>
+  <input id="q" type="search" placeholder="Filter pages…" aria-label="Filter pages" />
+  <a class="gh" href="https://github.com/chaudharyvivek1/folderhost" target="_blank" rel="noreferrer">GitHub ↗</a>
+  <button id="theme" type="button" aria-label="Toggle light and dark theme">◐</button>
+</header>
+<div class="layout">
+  <nav class="side" id="side"><div class="group" data-group="Home">
+  <p class="group-title">Home</p>
+  <ul><li><a href="docs-index.html" data-slug="docs-index">All pages</a></li><li><a href="index.html" data-slug="index">folderhost</a></li></ul>
+</div>
+<div class="group" data-group="docs">
+  <p class="group-title">Docs</p>
+  <ul><li><a href="ai-client.html" data-slug="ai-client">Plugging an AI into folderhost</a></li><li><a href="api.html" data-slug="api">API reference</a></li><li><a href="audit-1-17-0.html" data-slug="audit-1-17-0">Audit — 1.17.0</a></li><li><a href="audit-1-8-0.html" data-slug="audit-1-8-0">Phase 0 — baseline audit</a></li><li><a href="hub.html" data-slug="hub">The hub</a></li><li><a href="load-test.html" data-slug="load-test">Load and failure probe</a></li><li><a href="mcp.html" data-slug="mcp">MCP over HTTP</a></li><li><a href="multi-agent.html" data-slug="multi-agent">Several agents, one folder</a></li><li><a href="permissions.html" data-slug="permissions">Permissions</a></li><li><a href="phase-11-report.html" data-slug="phase-11-report">Phase 11 — verification report</a></li><li><a href="production.html" data-slug="production">Running it for real</a></li><li><a href="reliability.html" data-slug="reliability">Reliability</a></li><li><a href="spawn.html" data-slug="spawn">Long-running processes</a></li><li><a href="studio.html" data-slug="studio">FolderHost Studio</a></li><li><a href="tools.html" data-slug="tools">Developer tools</a></li><li><a href="workspaces.html" data-slug="workspaces">Workspaces</a></li></ul>
+</div>
+<div class="group" data-group="roadmap">
+  <p class="group-title">roadmap</p>
+  <ul><li><a href="roadmap-phase-00.html" data-slug="roadmap-phase-00">Phase 0 — Baseline audit</a></li><li><a href="roadmap-phase-01.html" data-slug="roadmap-phase-01">Phase 1 — Security hardening</a></li><li><a href="roadmap-phase-02.html" data-slug="roadmap-phase-02">Phase 2 — Universal AI integration</a></li><li><a href="roadmap-phase-03.html" data-slug="roadmap-phase-03">Phase 3 — Workspace and target management</a></li><li><a href="roadmap-phase-04.html" data-slug="roadmap-phase-04">Phase 4 — FolderHost Studio</a></li><li><a href="roadmap-phase-05.html" data-slug="roadmap-phase-05">Phase 5 — FolderHost Hub</a></li><li><a href="roadmap-phase-06.html" data-slug="roadmap-phase-06">Phase 6 — Developer and VPS tools</a></li><li><a href="roadmap-phase-07.html" data-slug="roadmap-phase-07">Phase 7 — Multi-agent collaboration</a></li><li><a href="roadmap-phase-08.html" data-slug="roadmap-phase-08">Phase 8 — Reliability and performance</a></li><li><a href="roadmap-phase-09.html" data-slug="roadmap-phase-09">Phase 9 — Production platform</a></li><li><a href="roadmap-phase-10.html" data-slug="roadmap-phase-10">Phase 10 — Mandatory independent audit</a></li><li><a href="roadmap-phase-11.html" data-slug="roadmap-phase-11">Phase 11 — Hub hardening</a></li><li><a href="roadmap-phase-12.html" data-slug="roadmap-phase-12">Phase 12 — MCP conformance</a></li><li><a href="roadmap-phase-13.html" data-slug="roadmap-phase-13">Phase 13 — Platform verification and Windows isolation</a></li><li><a href="roadmap-phase-14.html" data-slug="roadmap-phase-14">Phase 14 — Reliability gaps</a></li><li><a href="roadmap-phase-15.html" data-slug="roadmap-phase-15">Phase 15 — Documentation reconciliation and 2.0.0</a></li><li><a href="roadmap.html" data-slug="roadmap">FolderHost implementation pack</a></li><li><a href="roadmap-roadmap.html" data-slug="roadmap-roadmap">FolderHost — Master roadmap</a></li></ul>
+</div></nav>
+  <main class="content">
+    <p class="crumbs"><a href="index.html">folderhost</a> / docs</p>
+<article class="md"><h1>Audit — 1.17.0</h1>
+<p>Read-only verification of the nine shipped phases, and an investigation of ten
+reported defects in <code>folderhost/hub.py</code>. No code was changed to produce this
+report; every claim below is either a line reference or a reproduction that was
+run.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>HEAD audited</td>
+<td><code>1dcbb90</code></td>
+</tr>
+<tr>
+<td>Version</td>
+<td>1.17.0 (<code>folderhost/config.py</code>, <code>pyproject.toml</code>, <code>folderhost/hub.py</code>, <code>mcp_server.py</code> agree)</td>
+</tr>
+<tr>
+<td>Tests</td>
+<td>600 passed, 1 skipped (<code>pytest -q</code>, Linux, Python 3.12)</td>
+</tr>
+<tr>
+<td>CI</td>
+<td>three-platform matrix configured; <strong>only the Linux leg has ever run here</strong></td>
+</tr>
+<tr>
+<td>Windows</td>
+<td>not executed since 1.3.0</td>
+</tr>
+<tr>
+<td>macOS</td>
+<td>never executed</td>
+</tr>
+</tbody></table></div>
+<p>The last two rows matter more than the pass count: 600 green tests on Linux say
+nothing about <code>os.open</code> modes, <code>taskkill</code> parsing or <code>ctypes</code> elevation checks.</p>
+<h2>Verdict on the ten hub findings</h2>
+<p>Nine of ten reproduced. One did not, and is reported as not reproduced rather
+than quietly dropped.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>ID</th>
+<th>Finding</th>
+<th>Verdict</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>HUB-01</td>
+<td>Plaintext HTTP device URLs</td>
+<td><strong>Confirmed</strong></td>
+<td><code>hub.py:148</code> accepts <code>http://</code>; a device token is then sent in the clear</td>
+</tr>
+<tr>
+<td>HUB-02</td>
+<td>Authorization leaked through redirects</td>
+<td><strong>Not reproduced</strong></td>
+<td>see below</td>
+</tr>
+<tr>
+<td>HUB-03</td>
+<td>One token for administration and agent use</td>
+<td><strong>Confirmed</strong></td>
+<td><code>hub.py:292</code>, every route uses the same <code>require_token</code></td>
+</tr>
+<tr>
+<td>HUB-04</td>
+<td>SSRF / no destination validation</td>
+<td><strong>Confirmed</strong></td>
+<td><code>hub.py:148</code>; <code>169.254.169.254</code>, <code>127.0.0.1:22</code>, <code>localhost:8787</code> all accepted</td>
+</tr>
+<tr>
+<td>HUB-05</td>
+<td>Blocking network I/O in async handlers</td>
+<td><strong>Confirmed</strong></td>
+<td><code>hub.py:314,319,331</code> call synchronous <code>urllib</code> from <code>async def</code></td>
+</tr>
+<tr>
+<td>HUB-06</td>
+<td>Hub timeout shorter than device timeout</td>
+<td><strong>Confirmed</strong></td>
+<td>hub 20s (<code>hub.py:170</code>) vs device <code>/exec</code> up to 300s</td>
+</tr>
+<tr>
+<td>HUB-07</td>
+<td>Unbounded upstream response read</td>
+<td><strong>Confirmed</strong></td>
+<td><code>hub.py:244</code>; an 8,388,608-byte body was held whole</td>
+</tr>
+<tr>
+<td>HUB-08</td>
+<td>Plaintext storage, no Windows ACL</td>
+<td><strong>Confirmed</strong></td>
+<td><code>hub.py:119</code>; <code>0o600</code> is a no-op on Windows</td>
+</tr>
+<tr>
+<td>HUB-09</td>
+<td>No <code>.env</code> loading at hub startup</td>
+<td><strong>Confirmed</strong></td>
+<td><code>hub.py:344</code> reads <code>os.environ</code> only</td>
+</tr>
+<tr>
+<td>HUB-10</td>
+<td>Unbounded health-check threads</td>
+<td><strong>Confirmed</strong></td>
+<td><code>hub.py:213</code>; 122 concurrent threads for 120 devices</td>
+</tr>
+</tbody></table></div>
+<h3>HUB-01 — plaintext device URLs (High)</h3>
+<p><code>Registry.upsert</code> validates <code>url.startswith((&quot;http://&quot;, &quot;https://&quot;))</code> and stops
+there. A device registered as <code>http://vps.example.com</code> receives its bearer token
+in cleartext on every call, over any network in between.</p>
+<p><strong>Fix:</strong> refuse <code>http://</code> unless it resolves to loopback, or unless
+<code>FOLDERHOST_HUB_ALLOW_PLAINTEXT=1</code> is set explicitly. Document that a tunnel
+gives you <code>https://</code> for free.</p>
+<h3>HUB-02 — Authorization through redirects (not reproduced)</h3>
+<p>Reported as a leak: a device answering <code>302</code> forwards the caller&#39;s
+<code>Authorization</code> header to the new location. Reproduced with a loopback device
+returning <code>302 Location: /landed</code> — the landing request carried
+<code>Authorization: None</code>.</p>
+<p>CPython&#39;s <code>HTTPRedirectHandler</code> rebuilds the request without the header, so the
+defect does not exist in this code path today. <strong>Not fixed, but pinned</strong>: a
+regression test should assert that a redirect never carries the device token, so
+that a future switch from <code>urllib</code> to another client cannot silently
+reintroduce it. Severity downgraded to informational.</p>
+<h3>HUB-03 — one token for everything (High)</h3>
+<p><code>require_token</code> guards <code>/devices</code>, <code>/devices/remove</code> and <code>/route</code> alike. An agent
+that is given the hub token <em>only to send requests</em> can also register a device
+pointing anywhere (see HUB-04) and remove every other device. There is no
+administrator/operator split, and no per-device scope.</p>
+<p><strong>Fix:</strong> two tokens — <code>FOLDERHOST_HUB_TOKEN</code> (admin: register, remove) and
+<code>FOLDERHOST_HUB_AGENT_TOKEN</code> (route and list only) — or a role on the hub
+credential reusing <code>auth.ROLE_CAPABILITIES</code>.</p>
+<h3>HUB-04 — SSRF (High)</h3>
+<p>No destination validation. Confirmed accepted: <code>http://169.254.169.254/latest/meta-data/</code>
+(cloud metadata), <code>http://127.0.0.1:22/</code> (local port scan), <code>http://localhost:8787/read</code>
+(the hub&#39;s own API). The hub will POST to any of them with a bearer token.</p>
+<p><strong>Fix:</strong> resolve the host and refuse link-local, loopback (unless
+<code>FOLDERHOST_HUB_ALLOW_LOCAL=1</code>), multicast and unspecified addresses; refuse
+non-standard ports unless configured; re-check after DNS resolution to close the
+rebinding window. This is the finding with the largest blast radius.</p>
+<h3>HUB-05 — blocking I/O in async handlers (Medium)</h3>
+<p><code>async def list_devices</code> calls <code>hub.probe_all()</code>, which blocks on <code>urllib</code> with a
+3-second timeout per device; <code>async def route</code> blocks up to 20 seconds. One slow
+device therefore stalls every concurrent request to the hub — including
+<code>/healthz</code>.</p>
+<p><strong>Fix:</strong> <code>await asyncio.to_thread(...)</code> at each of the three call sites, and a
+bounded <code>ThreadPoolExecutor</code> for probes (which also fixes HUB-10).</p>
+<h3>HUB-06 — timeout mismatch (Medium)</h3>
+<p>The hub gives up after 20 seconds; a device allows <code>/exec</code> up to
+<code>FOLDERHOST_MAX_TIMEOUT</code> (300 by default). Every legitimate long command fails
+at the hub while still running on the device — and the device keeps running it,
+so the caller sees a timeout for work that will still happen.</p>
+<p><strong>Fix:</strong> raise the hub default to the device maximum plus a margin, make it
+configurable (<code>FOLDERHOST_HUB_TIMEOUT</code>), and return a distinct error when the
+hub timed out but the device did not.</p>
+<h3>HUB-07 — unbounded response read (Medium)</h3>
+<p><code>_decode(response.read())</code> reads whatever arrives. An 8 MB body was held whole;
+a hostile or broken device can exhaust the hub&#39;s memory.</p>
+<p><strong>Fix:</strong> read at most <code>FOLDERHOST_HUB_MAX_RESPONSE</code> (default 10 MB), truncate
+with a marker, and surface <code>truncated: true</code> in the response envelope.</p>
+<h3>HUB-08 — credential storage (Medium)</h3>
+<p>The registry holds a working token for every device. On POSIX it is written
+<code>0600</code> before the secret goes in — correct. On Windows the mode argument is
+ignored, so the file inherits the profile&#39;s ACL: readable by any local account
+that can read <code>%USERPROFILE%</code>.</p>
+<p><strong>Fix:</strong> on Windows, apply an explicit ACL (<code>icacls … /inheritance:r /grant:r &quot;%USERNAME%:F&quot;</code>) after writing, or store the registry under a directory already
+restricted. Also consider encrypting at rest with DPAPI — out of scope for a
+JSON file, but the ACL is not optional.</p>
+<h3>HUB-09 — no <code>.env</code> loading (Medium)</h3>
+<p><code>python -m folderhost.hub</code> reads <code>os.environ</code> only. Reproduced: with a <code>.env</code>
+containing <code>FOLDERHOST_HUB_TOKEN</code> in the working directory, the process exits
+with &quot;set FOLDERHOST_HUB_TOKEN first&quot;. The main server loads <code>.env</code> through
+<code>folderhost/envfile.py</code>; the hub does not.</p>
+<p><strong>Fix:</strong> call the same loader before reading any setting, and say in the error
+which files were looked at.</p>
+<h3>HUB-10 — unbounded probe threads (Low)</h3>
+<p><code>probe_all</code> starts one thread per device. 120 devices produced 122 concurrent
+threads. A hub with 500 devices forks 500 threads per <code>/devices/list</code>, and the
+list is polled.</p>
+<p><strong>Fix:</strong> a <code>ThreadPoolExecutor(max_workers=min(16, len(devices)))</code>, and cache
+health for <code>HEALTH_TTL</code> (already implemented) so a poll does not re-probe
+everything.</p>
+<h2>Findings outside <code>hub.py</code></h2>
+<p>These came up during the same pass and are recorded here rather than fixed,
+because Phase 10 is read-only.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>ID</th>
+<th>Finding</th>
+<th>Severity</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>AUD-01</td>
+<td><code>POST /mcp</code> has no cancellation propagation: a client that disconnects leaves the proxied call running</td>
+<td>Medium</td>
+</tr>
+<tr>
+<td>AUD-02</td>
+<td>No OAuth authorization-code + PKCE flow, so clients that require interactive consent cannot connect</td>
+<td>Medium (deferred by design)</td>
+</tr>
+<tr>
+<td>AUD-03</td>
+<td>MCP compatibility with ChatGPT/Claude/Cursor is <strong>unverified</strong> — no real client has been connected</td>
+<td>High, for the claim</td>
+</tr>
+<tr>
+<td>AUD-04</td>
+<td>A job in the queue has no owner; any <code>exec</code> token can claim or complete any job</td>
+<td>Medium (documented)</td>
+</tr>
+<tr>
+<td>AUD-05</td>
+<td><code>/spawn</code> is still default-workspace only</td>
+<td>Low (documented)</td>
+</tr>
+<tr>
+<td>AUD-06</td>
+<td>Windows process isolation remains unresolved — the oldest open item in the project</td>
+<td>High</td>
+</tr>
+<tr>
+<td>AUD-07</td>
+<td>The CI matrix has never executed on Windows or macOS</td>
+<td>High, for confidence</td>
+</tr>
+</tbody></table></div>
+<h2>What this audit does not establish</h2>
+<ul>
+<li>That the API is safe against a hostile <em>operator</em>: it is not, by design.</li>
+<li>That any MCP client works: no client has been connected (AUD-03).</li>
+<li>That the Windows paths behave: none of them have been executed (AUD-07).</li>
+</ul>
+</article>
+    <footer class="foot">
+      <a href="https://github.com/chaudharyvivek1/folderhost/blob/main/docs/AUDIT-1.17.0.md">Edit docs/AUDIT-1.17.0.md on GitHub</a>
+      <span>·</span>
+      <a href="https://github.com/chaudharyvivek1/folderhost/tree/main/docs">All docs in the repository</a>
+    </footer>
+  </main>
+</div>
+<script src="site/site.js" defer></script>
+</body>
+</html>

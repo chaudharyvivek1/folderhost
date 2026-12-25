@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>The hub · folderhost</title>
+<meta name="description" content="folderhost hosts a folder, not a PC: a small self-hosted HTTP API that exposes exactly one directory — run commands with it as the working directory, read and write files, with a password in front." />
+<link rel="stylesheet" href="site/site.css" />
+<script>try{var t=localStorage.getItem('docs-theme');document.documentElement.dataset.theme=(t==='light'||(!t&&matchMedia('(prefers-color-scheme: light)').matches))?'light':'dark';}catch(e){}</script>
+</head>
+<body data-page="hub">
+<header class="top">
+  <a class="brand" href="index.html"><span class="dot"></span>folderhost</a>
+  <span class="tagline">Give a remote AI an API to exactly one folder on your machine — behind one password.</span>
+  <input id="q" type="search" placeholder="Filter pages…" aria-label="Filter pages" />
+  <a class="gh" href="https://github.com/chaudharyvivek1/folderhost" target="_blank" rel="noreferrer">GitHub ↗</a>
+  <button id="theme" type="button" aria-label="Toggle light and dark theme">◐</button>
+</header>
+<div class="layout">
+  <nav class="side" id="side"><div class="group" data-group="Home">
+  <p class="group-title">Home</p>
+  <ul><li><a href="docs-index.html" data-slug="docs-index">All pages</a></li><li><a href="index.html" data-slug="index">folderhost</a></li></ul>
+</div>
+<div class="group" data-group="docs">
+  <p class="group-title">Docs</p>
+  <ul><li><a href="ai-client.html" data-slug="ai-client">Plugging an AI into folderhost</a></li><li><a href="api.html" data-slug="api">API reference</a></li><li><a href="audit-1-17-0.html" data-slug="audit-1-17-0">Audit — 1.17.0</a></li><li><a href="audit-1-8-0.html" data-slug="audit-1-8-0">Phase 0 — baseline audit</a></li><li><a href="hub.html" data-slug="hub">The hub</a></li><li><a href="load-test.html" data-slug="load-test">Load and failure probe</a></li><li><a href="mcp.html" data-slug="mcp">MCP over HTTP</a></li><li><a href="multi-agent.html" data-slug="multi-agent">Several agents, one folder</a></li><li><a href="permissions.html" data-slug="permissions">Permissions</a></li><li><a href="phase-11-report.html" data-slug="phase-11-report">Phase 11 — verification report</a></li><li><a href="production.html" data-slug="production">Running it for real</a></li><li><a href="reliability.html" data-slug="reliability">Reliability</a></li><li><a href="spawn.html" data-slug="spawn">Long-running processes</a></li><li><a href="studio.html" data-slug="studio">FolderHost Studio</a></li><li><a href="tools.html" data-slug="tools">Developer tools</a></li><li><a href="workspaces.html" data-slug="workspaces">Workspaces</a></li></ul>
+</div>
+<div class="group" data-group="roadmap">
+  <p class="group-title">roadmap</p>
+  <ul><li><a href="roadmap-phase-00.html" data-slug="roadmap-phase-00">Phase 0 — Baseline audit</a></li><li><a href="roadmap-phase-01.html" data-slug="roadmap-phase-01">Phase 1 — Security hardening</a></li><li><a href="roadmap-phase-02.html" data-slug="roadmap-phase-02">Phase 2 — Universal AI integration</a></li><li><a href="roadmap-phase-03.html" data-slug="roadmap-phase-03">Phase 3 — Workspace and target management</a></li><li><a href="roadmap-phase-04.html" data-slug="roadmap-phase-04">Phase 4 — FolderHost Studio</a></li><li><a href="roadmap-phase-05.html" data-slug="roadmap-phase-05">Phase 5 — FolderHost Hub</a></li><li><a href="roadmap-phase-06.html" data-slug="roadmap-phase-06">Phase 6 — Developer and VPS tools</a></li><li><a href="roadmap-phase-07.html" data-slug="roadmap-phase-07">Phase 7 — Multi-agent collaboration</a></li><li><a href="roadmap-phase-08.html" data-slug="roadmap-phase-08">Phase 8 — Reliability and performance</a></li><li><a href="roadmap-phase-09.html" data-slug="roadmap-phase-09">Phase 9 — Production platform</a></li><li><a href="roadmap-phase-10.html" data-slug="roadmap-phase-10">Phase 10 — Mandatory independent audit</a></li><li><a href="roadmap-phase-11.html" data-slug="roadmap-phase-11">Phase 11 — Hub hardening</a></li><li><a href="roadmap-phase-12.html" data-slug="roadmap-phase-12">Phase 12 — MCP conformance</a></li><li><a href="roadmap-phase-13.html" data-slug="roadmap-phase-13">Phase 13 — Platform verification and Windows isolation</a></li><li><a href="roadmap-phase-14.html" data-slug="roadmap-phase-14">Phase 14 — Reliability gaps</a></li><li><a href="roadmap-phase-15.html" data-slug="roadmap-phase-15">Phase 15 — Documentation reconciliation and 2.0.0</a></li><li><a href="roadmap.html" data-slug="roadmap">FolderHost implementation pack</a></li><li><a href="roadmap-roadmap.html" data-slug="roadmap-roadmap">FolderHost — Master roadmap</a></li></ul>
+</div></nav>
+  <main class="content">
+    <p class="crumbs"><a href="index.html">folderhost</a> / docs</p>
+<article class="md"><h1>The hub</h1>
+<p>Each computer runs its own folderhost behind its own tunnel. The hub makes them
+one address.</p>
+<pre><code>your agent ──&gt; hub (one URL, one token)
+                 ├── vivek-pc    online   v1.13.0
+                 ├── vps         online   v1.13.0
+                 └── laptop      offline
+</code></pre>
+<p>Without a hub you keep a URL and a token per machine and pick one before every
+request. With a hub you keep one of each, and name the machine in the request.</p>
+<h2>Running it</h2>
+<pre><code class="language-bash">python -c &quot;import secrets; print(secrets.token_urlsafe(32))&quot;   # the hub token
+</code></pre>
+<pre><code class="language-bash"># .env
+FOLDERHOST_HUB_TOKEN=&lt;that&gt;
+FOLDERHOST_HUB_PORT=8788
+FOLDERHOST_HUB_DEVICES=.folderhost/hub-devices.json
+</code></pre>
+<pre><code class="language-bash">python -m folderhost.hub
+</code></pre>
+<p>Open <code>http://127.0.0.1:8788/hub</code> for the dashboard — add devices, see which are
+up, and send a test request to one. Put it behind its own tunnel if you want it
+from elsewhere; it is a normal HTTP service.</p>
+<h2>Registering a device</h2>
+<pre><code class="language-bash">curl -sS $HUB/devices -H &quot;Authorization: Bearer $HUB_TOKEN&quot; \
+  -H &quot;Content-Type: application/json&quot; \
+  -d &#39;{&quot;id&quot;:&quot;vivek-pc&quot;,&quot;url&quot;:&quot;https://pc.trycloudflare.com&quot;,&quot;token&quot;:&quot;&lt;that device token&gt;&quot;,&quot;label&quot;:&quot;Vivek PC&quot;}&#39;
+</code></pre>
+<p><code>id</code> is what you will address it by. The URL is the device&#39;s tunnel, the token
+is the device&#39;s own token — the hub does not mint them, it stores them.</p>
+<p>Registering the same id again updates it, so re-pairing after a tunnel restart is
+one call. That is the whole reason the hub exists: <strong>quick tunnel URLs change on
+restart</strong>, and this is where you fix the new one.</p>
+<h2>Sending a request</h2>
+<pre><code class="language-bash">curl -sS $HUB/route -H &quot;Authorization: Bearer $HUB_TOKEN&quot; \
+  -H &quot;Content-Type: application/json&quot; \
+  -d &#39;{&quot;device&quot;:&quot;vivek-pc&quot;,&quot;route&quot;:&quot;/read&quot;,&quot;body&quot;:{&quot;path&quot;:&quot;README.md&quot;}}&#39;
+</code></pre>
+<pre><code class="language-json">{&quot;device&quot;:&quot;vivek-pc&quot;,&quot;route&quot;:&quot;/read&quot;,&quot;status&quot;:200,&quot;duration_ms&quot;:42,
+ &quot;body&quot;:{&quot;path&quot;:&quot;README.md&quot;,&quot;content&quot;:&quot;# …&quot;,&quot;mtime_ns&quot;:1765000000123456789}}
+</code></pre>
+<p>The device&#39;s own answer comes back unchanged, with the status it chose — a <code>403</code>
+from a role ceiling stays a <code>403</code>, not a hub error. The hub adds only three
+things: which device, which route, and how long it took.</p>
+<p>Every device route works, including <code>/exec</code>, <code>/spawn</code>, <code>/mcp</code> and <code>/workspaces</code>.
+The device&#39;s own roles, approvals, locks and audit log all still apply: the hub
+holds a token, not a privilege.</p>
+<h2>Endpoints</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Route</th>
+<th>Body</th>
+<th>Returns</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>POST /devices</code></td>
+<td><code>{id, url, token, label}</code></td>
+<td>the device, never its token</td>
+</tr>
+<tr>
+<td><code>POST /devices/list</code></td>
+<td><code>{}</code></td>
+<td>every device, probed for health</td>
+</tr>
+<tr>
+<td><code>POST /devices/remove</code></td>
+<td><code>{id}</code></td>
+<td><code>{removed: bool}</code></td>
+</tr>
+<tr>
+<td><code>POST /route</code></td>
+<td><code>{device, route, body}</code></td>
+<td>the device&#39;s own response</td>
+</tr>
+<tr>
+<td><code>GET /healthz</code></td>
+<td>—</td>
+<td>no token needed</td>
+</tr>
+<tr>
+<td><code>GET /hub</code></td>
+<td>—</td>
+<td>the dashboard, no token needed</td>
+</tr>
+</tbody></table></div>
+<p>All but the last two need <code>Authorization: Bearer &lt;hub token&gt;</code>.</p>
+<p>Health is probed at most every five seconds, in parallel, with a three-second
+timeout per device — a dead device is reported as offline rather than making the
+list wait for it.</p>
+<h2>What the hub is, and is not</h2>
+<p><strong>It is</strong> a registry and a forwarder: a list of devices, their health, and a way
+to address one by name.</p>
+<p><strong>It is not</strong> a queue, a scheduler, or a place to run anything. Nothing is
+stored except the device list, and nothing happens unless a request arrives.</p>
+<p>Deliberate limits, all of them honest:</p>
+<ul>
+<li><strong>The registry is a JSON file, not a database.</strong> A list of devices does not
+justify SQLite, let alone Postgres.</li>
+<li><strong>Devices are dialled, not dialling.</strong> The hub calls each device&#39;s tunnel.
+That needs no inbound port beyond the tunnel the device already has, and no
+long-lived connection to supervise. The cost: a device that is down fails at
+request time instead of vanishing from a live socket.</li>
+<li><strong>No pairing ceremony.</strong> Adding a device is one authenticated POST. There is
+no QR code, no out-of-band confirmation, no per-device approval — the admin
+token is the trust anchor, and if it leaks, every device it knows about leaks
+with it. That is why the admin and agent credentials are separate.</li>
+</ul>
+<h2>Who may do what</h2>
+<p>Two credentials, on purpose. Before 1.18.0 one token both administered the fleet
+and forwarded requests, which meant an agent that only needed to send a request
+could register a device pointing anywhere.</p>
+<pre><code class="language-bash">FOLDERHOST_HUB_TOKEN=&lt;admin&gt;          # register, remove, and everything else
+FOLDERHOST_HUB_AGENT_TOKEN=&lt;agent&gt;    # forward requests; no fleet changes
+# or, for more than two:
+FOLDERHOST_HUB_TOKENS=alice:&lt;tok&gt;:operator,carol:&lt;tok&gt;:observer
+</code></pre>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Role</th>
+<th>May</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>admin</code></td>
+<td>everything, including changing the device list</td>
+</tr>
+<tr>
+<td><code>operator</code></td>
+<td>every kind of request; no device-list changes</td>
+</tr>
+<tr>
+<td><code>agent</code></td>
+<td>forward requests and read; no fleet listing, no credential routes</td>
+</tr>
+<tr>
+<td><code>observer</code></td>
+<td>look, do not touch</td>
+</tr>
+</tbody></table></div>
+<p><code>POST /identity</code> says what the token you hold can do, which is what a 403 should
+point you at. The route→capability map is closed: a device route that is not in
+it cannot be forwarded at all.</p>
+<h2>Where the hub may connect</h2>
+<p>Every outbound request — probe, health check, version check, forward — goes
+through one policy:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>https only</td>
+<td>on</td>
+<td><code>http://</code> refused unless the host is loopback or you set <code>FOLDERHOST_HUB_ALLOW_PLAINTEXT=1</code></td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_HUB_ALLOW_PRIVATE</code></td>
+<td>off</td>
+<td>allow 10/8, 172.16/12, 192.168/16, link-local</td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_HUB_ALLOW_LOOPBACK</code></td>
+<td>off</td>
+<td>allow 127/8 and ::1</td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_HUB_ALLOWED_HOSTS</code></td>
+<td>unset</td>
+<td>an explicit allowlist, checked before DNS</td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_HUB_ALLOWED_PORTS</code></td>
+<td>80, 443, 8080, 8443, 8787, 8788</td>
+<td>ports a device may live on</td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_HUB_TIMEOUT</code></td>
+<td>20</td>
+<td>seconds; keep it above the device&#39;s <code>/exec</code> allowance</td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_HUB_MAX_RESPONSE</code></td>
+<td>10485760</td>
+<td>bytes read from one response</td>
+</tr>
+</tbody></table></div>
+<p>Cloud metadata addresses (<code>169.254.169.254</code>, <code>100.100.100.200</code>, <code>fd00:ec2::254</code>)
+are refused by name and by resolved address. Redirects are not followed. The
+peer address is re-checked after connecting, so a name that changes between
+validation and connection is caught before a request is sent.</p>
+<p>A device that no longer satisfies the policy is kept in the registry marked
+<code>valid: false</code> with the reason, rather than deleted — the operator needs to see
+what changed.</p>
+<h2>Security</h2>
+<p>The hub is a <strong>credential vault</strong>: it stores a working token for every device.
+That makes its own token the most valuable secret in the system.</p>
+<ul>
+<li>The registry file is written <code>0600</code>, and the token goes in after the mode is
+set, not before.</li>
+<li>A device token never appears in any response, including <code>/devices/list</code>.</li>
+<li>The hub refuses to start without a token rather than running open.</li>
+<li>Removing a device deletes its token from the file — that is the revocation
+story on the hub side. On the device side, <code>POST /revoke</code> kills the token the
+hub was using, which is the belt to that braces.</li>
+</ul>
+<p>If the hub is exposed to the internet, put Cloudflare Access in front of it.
+Everything it knows is behind one bearer token.</p>
+</article>
+    <footer class="foot">
+      <a href="https://github.com/chaudharyvivek1/folderhost/blob/main/docs/HUB.md">Edit docs/HUB.md on GitHub</a>
+      <span>·</span>
+      <a href="https://github.com/chaudharyvivek1/folderhost/tree/main/docs">All docs in the repository</a>
+    </footer>
+  </main>
+</div>
+<script src="site/site.js" defer></script>
+</body>
+</html>

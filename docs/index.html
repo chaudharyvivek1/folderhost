@@ -1,0 +1,1298 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>folderhost — Give a remote AI an API to exactly one folder on your machine — behind one password.</title>
+<meta name="description" content="folderhost hosts a folder, not a PC: a small self-hosted HTTP API that exposes exactly one directory — run commands with it as the working directory, read and write files, with a password in front." />
+<link rel="stylesheet" href="site/site.css" />
+<script>try{var t=localStorage.getItem('docs-theme');document.documentElement.dataset.theme=(t==='light'||(!t&&matchMedia('(prefers-color-scheme: light)').matches))?'light':'dark';}catch(e){}</script>
+</head>
+<body data-page="index">
+<header class="top">
+  <a class="brand" href="index.html"><span class="dot"></span>folderhost</a>
+  <span class="tagline">Give a remote AI an API to exactly one folder on your machine — behind one password.</span>
+  <input id="q" type="search" placeholder="Filter pages…" aria-label="Filter pages" />
+  <a class="gh" href="https://github.com/chaudharyvivek1/folderhost" target="_blank" rel="noreferrer">GitHub ↗</a>
+  <button id="theme" type="button" aria-label="Toggle light and dark theme">◐</button>
+</header>
+<div class="layout">
+  <nav class="side" id="side"><div class="group" data-group="Home">
+  <p class="group-title">Home</p>
+  <ul><li><a href="docs-index.html" data-slug="docs-index">All pages</a></li><li><a href="index.html" data-slug="index">folderhost</a></li></ul>
+</div>
+<div class="group" data-group="docs">
+  <p class="group-title">Docs</p>
+  <ul><li><a href="ai-client.html" data-slug="ai-client">Plugging an AI into folderhost</a></li><li><a href="api.html" data-slug="api">API reference</a></li><li><a href="audit-1-17-0.html" data-slug="audit-1-17-0">Audit — 1.17.0</a></li><li><a href="audit-1-8-0.html" data-slug="audit-1-8-0">Phase 0 — baseline audit</a></li><li><a href="hub.html" data-slug="hub">The hub</a></li><li><a href="load-test.html" data-slug="load-test">Load and failure probe</a></li><li><a href="mcp.html" data-slug="mcp">MCP over HTTP</a></li><li><a href="multi-agent.html" data-slug="multi-agent">Several agents, one folder</a></li><li><a href="permissions.html" data-slug="permissions">Permissions</a></li><li><a href="phase-11-report.html" data-slug="phase-11-report">Phase 11 — verification report</a></li><li><a href="production.html" data-slug="production">Running it for real</a></li><li><a href="reliability.html" data-slug="reliability">Reliability</a></li><li><a href="spawn.html" data-slug="spawn">Long-running processes</a></li><li><a href="studio.html" data-slug="studio">FolderHost Studio</a></li><li><a href="tools.html" data-slug="tools">Developer tools</a></li><li><a href="workspaces.html" data-slug="workspaces">Workspaces</a></li></ul>
+</div>
+<div class="group" data-group="roadmap">
+  <p class="group-title">roadmap</p>
+  <ul><li><a href="roadmap-phase-00.html" data-slug="roadmap-phase-00">Phase 0 — Baseline audit</a></li><li><a href="roadmap-phase-01.html" data-slug="roadmap-phase-01">Phase 1 — Security hardening</a></li><li><a href="roadmap-phase-02.html" data-slug="roadmap-phase-02">Phase 2 — Universal AI integration</a></li><li><a href="roadmap-phase-03.html" data-slug="roadmap-phase-03">Phase 3 — Workspace and target management</a></li><li><a href="roadmap-phase-04.html" data-slug="roadmap-phase-04">Phase 4 — FolderHost Studio</a></li><li><a href="roadmap-phase-05.html" data-slug="roadmap-phase-05">Phase 5 — FolderHost Hub</a></li><li><a href="roadmap-phase-06.html" data-slug="roadmap-phase-06">Phase 6 — Developer and VPS tools</a></li><li><a href="roadmap-phase-07.html" data-slug="roadmap-phase-07">Phase 7 — Multi-agent collaboration</a></li><li><a href="roadmap-phase-08.html" data-slug="roadmap-phase-08">Phase 8 — Reliability and performance</a></li><li><a href="roadmap-phase-09.html" data-slug="roadmap-phase-09">Phase 9 — Production platform</a></li><li><a href="roadmap-phase-10.html" data-slug="roadmap-phase-10">Phase 10 — Mandatory independent audit</a></li><li><a href="roadmap-phase-11.html" data-slug="roadmap-phase-11">Phase 11 — Hub hardening</a></li><li><a href="roadmap-phase-12.html" data-slug="roadmap-phase-12">Phase 12 — MCP conformance</a></li><li><a href="roadmap-phase-13.html" data-slug="roadmap-phase-13">Phase 13 — Platform verification and Windows isolation</a></li><li><a href="roadmap-phase-14.html" data-slug="roadmap-phase-14">Phase 14 — Reliability gaps</a></li><li><a href="roadmap-phase-15.html" data-slug="roadmap-phase-15">Phase 15 — Documentation reconciliation and 2.0.0</a></li><li><a href="roadmap.html" data-slug="roadmap">FolderHost implementation pack</a></li><li><a href="roadmap-roadmap.html" data-slug="roadmap-roadmap">FolderHost — Master roadmap</a></li></ul>
+</div></nav>
+  <main class="content">
+    <section class="hero">
+  <p class="eyebrow">Python · MIT · 35 pages</p>
+  <h1>folderhost</h1>
+  <p class="lead">folderhost hosts a folder, not a PC: a small self-hosted HTTP API that exposes exactly one directory — run commands with it as the working directory, read and write files, with a password in front.</p>
+  <div class="cta">
+    <a class="btn primary" href="https://github.com/chaudharyvivek1/folderhost" target="_blank" rel="noreferrer">Repository on GitHub ↗</a>
+    <a class="btn" href="docs-index.html">Browse all 35 pages</a>
+  </div>
+</section><article class="md">
+<p><strong>Give a remote AI an API to exactly one folder on your machine — behind one password.</strong></p>
+<p><code>folderhost</code> hosts a <em>folder</em>, not a PC. It is a small self-hosted HTTP API that
+exposes exactly one directory: run commands with it as the working directory,
+read and write files in it, list it, search it. It binds to <code>127.0.0.1</code> and is
+meant to be published through a
+<a href="https://developers.cloudflare.com/cloudflare-tunnel/">Cloudflare Tunnel</a>, so
+you hand your agent a URL and a token and nothing else.</p>
+<p>The jail is on <strong>paths</strong>, not on processes. Every route refuses a path outside
+the folder; a command started through <code>/exec</code> or <code>/spawn</code> still has the rights of
+your user account, which is the whole machine. Keep that difference in mind:
+folderhost scopes the API to a folder, it does not confine the shell to one.</p>
+<pre><code>your AI agent ──HTTPS──&gt; cloudflared ──&gt; 127.0.0.1:8787 ──&gt; folderhost ──&gt; ~/box
+                                                        (token + path jail)
+</code></pre>
+<p>Commands run as your user, so they use your CPU, RAM, GPU and disk: real
+builds, real tests, real <code>pip install</code>. That is the point — and that is also
+the risk. Read <a href="#security-model">Security model</a> before you expose it.</p>
+<hr>
+<h2>Features</h2>
+<ul>
+<li><strong>One folder, enforced.</strong> Every path is resolved (symlinks included) and must
+stay inside <code>FOLDERHOST_ROOT</code>; anything else is <code>403</code>.</li>
+<li><strong>One password.</strong> A bearer token on every route, compared in constant time,
+with an IP lockout after repeated failures.</li>
+<li><strong>Terminal, not just files.</strong> <code>POST /exec</code> runs a real shell command with a
+timeout, an output cap, process-group kill on timeout, and a sanitised
+environment (your shell&#39;s secrets are not inherited).</li>
+<li><strong>File API.</strong> read / write / append / list / mkdir / move / delete / search,
+binary-safe via base64.</li>
+<li><strong>Bounded by design.</strong> Max timeout, max output, max file size, max parallel
+commands — a runaway agent cannot fork-bomb the box or flood the tunnel.</li>
+<li><strong>Long-running processes, opt-in.</strong> <code>POST /spawn</code> starts a dev server that
+outlives the request, with a lifetime, a cap and a size-capped log. Off by
+default, because a spawned process is not sandboxed either.</li>
+<li><strong>Audit log.</strong> One JSON line per action: who, what, exit code, duration.</li>
+<li><strong>Three isolation levels.</strong> plain process → <code>bubblewrap</code> (Linux) → Docker, with
+<code>/selftest</code> to prove which one you are actually running.</li>
+<li><strong>Works with any agent.</strong> Plain REST + OpenAPI at <code>/docs</code>, an OpenAI
+function-calling schema in <code>ai-tools.json</code>, and an MCP server for Claude
+Desktop / Cursor.</li>
+</ul>
+<h2>Quick start - one command</h2>
+<pre><code class="language-bash">pip install folderhost          # from PyPI
+python -m folderhost up
+</code></pre>
+<p>Or from source:</p>
+<pre><code class="language-bash">git clone https://github.com/chaudharyvivek1/folderhost.git
+cd folderhost
+pip install -r requirements.txt
+python -m folderhost up
+</code></pre>
+<p>On Windows you can also double-click <strong><code>start.cmd</code></strong>; on Linux/macOS run
+<code>./start.sh</code>. Same thing.</p>
+<p>That single command does everything:</p>
+<ol>
+<li>creates <strong><code>.env</code></strong> next to the project if it does not exist, with a fresh
+random password, and tells you to edit it,</li>
+<li>starts the API on <code>127.0.0.1:8787</code>,</li>
+<li>starts the <strong>Cloudflare tunnel</strong> and waits for the public https URL,</li>
+<li><strong>runs a real command through that public URL</strong> to prove the terminal works,</li>
+<li>prints the URL and the password together, ready to paste, and writes them to
+<code>.folderhost/handover.txt</code> and <code>.folderhost/ai-prompt.md</code>,</li>
+<li>stays up until you press Ctrl+C (which stops both processes).</li>
+</ol>
+<p>What you get:</p>
+<pre><code>  [1/3] starting folderhost ...
+  [1/3] server up on http://127.0.0.1:8787
+  [2/3] tunnel up: https://random-words-here-1234.trycloudflare.com
+  [3/3] testing the terminal through the public URL ...
+
+==========================================================================
+  FOLDERHOST 1.6.0 - LIVE
+==========================================================================
+  URL       https://random-words-here-1234.trycloudflare.com
+  TOKEN     Tb9KFovDmCobfJ6YwALXP5HA-DlM6tDn_aoh544PWq8
+  FOLDER    D:\Vivek\box
+  SANDBOX   none  (terminal is NOT confined; the API still is)
+
+  TERMINAL TEST: PASSED   exit 0, stdout &#39;folderhost-ok&#39;
+
+  --- paste these two lines into your AI ---------------------------
+  URL:   https://random-words-here-1234.trycloudflare.com
+  Token: &lt;hidden, 43 chars&gt; - in .folderhost/ai-prompt.md
+
+  --- run a command yourself (PowerShell) --------------------------
+  curl.exe -sS &quot;https://.../exec&quot; -H &quot;Authorization: Bearer &lt;token&gt;&quot; \
+           -H &quot;Content-Type: application/json&quot; -d &quot;{\&quot;cmd\&quot;:\&quot;dir\&quot;}&quot;
+==========================================================================
+</code></pre>
+<p><code>TERMINAL TEST: PASSED</code> means the round trip worked: HTTPS tunnel → API → a real
+shell on your machine → output back. If it says <code>FAILED</code>, nothing is handed
+over; the <code>[server]</code> and <code>[tunnel]</code> lines above say why.</p>
+<h3>Something wrong? One command, one paste</h3>
+<pre><code class="language-bash">python -m folderhost doctor
+</code></pre>
+<p>It checks the <code>.env</code>, the folder (exists, writable, what is in it), the running
+server (port, <code>/healthz</code>, <code>/info</code>, a live terminal test), <code>cloudflared</code>, and the
+last audit entries - then prints a single block ending in either
+<code>ALL CHECKS PASSED</code> or a numbered list of what to fix. <strong>The password is never
+printed</strong>, only its length, so the block is safe to paste into a chat or an
+issue.</p>
+<h3>Changing the password without ever seeing it</h3>
+<pre><code class="language-bash">python -m folderhost rotate          # writes a new one into .env, prints only its length
+python -m folderhost rotate --show   # print it too, if you really need it
+</code></pre>
+<p>Then Ctrl+C the running window and <code>up</code> again. The old password stops working
+the moment the server restarts, and the public URL changes with it. There is no
+need to copy the secret through a terminal, a screenshot or a chat window to
+rotate it.</p>
+<h3>Showing someone a page</h3>
+<pre><code class="language-bash">python -m folderhost page ./site     # writes a ready-made index.html
+python -m folderhost share ./site    # serves it and prints the URL
+</code></pre>
+<p><code>page</code> writes the built-in page (about 3.2 KB) into the folder, filling in the
+real folder path. <code>--force</code> replaces an existing <code>index.html</code>. No pasting, no
+downloading, no here-string quoting to get wrong.</p>
+<p>One command, one window: starts a static server on that folder, opens a tunnel,
+checks the public URL answers, and prints it. It <strong>refuses</strong> to publish a folder
+containing <code>.env</code>, <code>.folderhost</code>, <code>.git</code>, <code>.ssh</code>, <code>id_rsa</code> or a <code>*.pem</code>/<code>*.key</code>,
+because this server has no password — <code>--force</code> overrides if you mean it. Serve
+a subfolder (<code>./site</code>), never your box root.</p>
+<h3>Proving it actually works</h3>
+<pre><code class="language-bash">python -m folderhost up        # in one window
+python -m folderhost demo      # in another
+</code></pre>
+<p><code>demo</code> does through the API exactly what you want an agent to do: writes
+<code>folderhost-demo/calc.py</code> containing a deliberate bug, runs it, checks that it
+fails with an AssertionError, writes the fix, runs it again, reads the file
+back and lists the folder. Every step is an HTTP call, so a PASS means the API
+is usable, not just reachable.</p>
+<h3>The one file you edit</h3>
+<p><code>.env</code>, created for you on first run:</p>
+<pre><code class="language-ini"># 1) THE FOLDER the agent may use. The API cannot name anything outside it.
+FOLDERHOST_ROOT=D:\Vivek\box
+
+# 2) THE PASSWORD. Whoever has this AND the URL gets a terminal on this computer.
+FOLDERHOST_TOKEN=Tb9KFovDmCobfJ6YwALXP5HA-DlM6tDn_aoh544PWq8
+
+# 3) Local port. Change only if something else uses 8787.
+FOLDERHOST_PORT=8787
+
+# Optional, all defaulted:
+FOLDERHOST_MAX_TIMEOUT=300
+FOLDERHOST_AUDIT_LOG=D:\Vivek\box\.folderhost\audit.log
+FOLDERHOST_SANDBOX=auto
+FOLDERHOST_REQUIRE_SANDBOX=0
+
+# Long-running processes - off unless you ask
+FOLDERHOST_ALLOW_SPAWN=1
+FOLDERHOST_MAX_PROCESSES=5
+FOLDERHOST_SPAWN_TTL=3600
+FOLDERHOST_SPAWN_LOG_BYTES=1048576
+
+# Optional hardening
+FOLDERHOST_SECURITY_HEADERS=1
+# FOLDERHOST_ALLOW_IPS=203.0.113.7,198.51.100.0/24
+</code></pre>
+<p>Change the folder or the password, run <code>python -m folderhost up</code> again, done. A
+new password: <code>python -m folderhost token</code>. <code>.env</code> is gitignored - never commit
+it, it is the key to your machine.</p>
+<h3>Useful variants</h3>
+<pre><code class="language-bash">python -m folderhost up --no-tunnel            # local only, no Cloudflare
+python -m folderhost up --root D:\Vivek\box    # pick the folder once, saved to .env
+python -m folderhost up --port 9000            # different local port
+python -m folderhost up --check https://...    # test an existing URL with .env&#39;s token
+python -m folderhost up --verbose              # show all cloudflared output
+python -m folderhost serve                     # plain server, no tunnel (advanced)
+python -m folderhost doctor                    # health report, no password, safe to paste
+python -m folderhost rotate                    # new password in .env, never printed
+python -m folderhost token                     # show the password from .env (deliberate)
+python -m folderhost token --new               # print a fresh one, unsaved
+python -m folderhost share D:\Vivek\box\site    # publish a folder (no password) and print the URL
+python -m folderhost page D:\Vivek\box\site     # write a ready-made index.html into a folder
+python -m folderhost demo                      # prove write -&gt; run -&gt; fail -&gt; fix -&gt; pass
+</code></pre>
+<h3>Windows notes</h3>
+<ul>
+<li><p>PowerShell 5.1 does <strong>not</strong> support <code>&amp;&amp;</code>. Use <code>;</code> or one command per line.</p>
+</li>
+<li><p>Use <code>python -m pytest</code> and <code>python -m folderhost</code>, not the bare <code>pytest</code> /
+<code>folderhost</code> scripts (they land in a Scripts folder that is often not on PATH).</p>
+</li>
+<li><p>Commands sent to <code>/exec</code> run through <strong>cmd.exe</strong>, so a command is Windows
+syntax (<code>dir</code>, <code>type</code>, <code>%VAR%</code>), not <code>bash</code>.</p>
+</li>
+<li><p><code>bwrap</code> is Linux-only: on Windows <code>FOLDERHOST_SANDBOX=auto</code> resolves to
+<code>none</code> and the handover says <code>terminal is NOT confined; the API still is</code>.
+For a real jail use the Docker compose file or run the server in WSL2.</p>
+</li>
+<li><p>No <code>cloudflared</code> yet? The launcher says so and prints
+<code>winget install --id Cloudflare.cloudflared</code>. Install it, open a new
+terminal, run <code>up</code> again.</p>
+</li>
+<li><p>Already downloaded <code>cloudflared.exe</code> into some folder (e.g. <code>D:\cloudflared</code>)?
+You do not need PATH: add one line to <code>.env</code> and run <code>up</code> again:</p>
+<pre><code class="language-ini">FOLDERHOST_CLOUDFLARED=D:\cloudflared\cloudflared.exe
+</code></pre>
+<p>A folder works too, and is more forgiving:</p>
+<pre><code class="language-ini">FOLDERHOST_CLOUDFLARED=D:\cloudflared
+</code></pre>
+<p>The launcher looks inside it for <code>cloudflared.exe</code>, <code>cloudflared</code>, or a
+downloaded <code>cloudflared-windows-amd64.exe</code> (archives like <code>.zip</code>/<code>.tgz</code> are
+ignored). If the path is wrong it prints what the folder actually contains,
+and <code>--cloudflared PATH</code> does the same for a single run without editing
+<code>.env</code>.</p>
+</li>
+</ul>
+<h3>Prefer to do it by hand</h3>
+<pre><code class="language-bash">python -m folderhost token &gt; /tmp/tok
+export FOLDERHOST_ROOT=&quot;$HOME/box&quot; FOLDERHOST_TOKEN=&quot;$(cat /tmp/tok)&quot;
+python -m folderhost serve                     # window 1
+cloudflared tunnel --url http://127.0.0.1:8787  # window 2
+</code></pre>
+<p>For a stable hostname on your own domain, see
+<code>deploy/cloudflared-config.yml.example</code>.</p>
+<h2>Tests</h2>
+<pre><code class="language-bash">pip install -r requirements-dev.txt
+python -m pytest -q
+</code></pre>
+<p><strong>178 tests</strong>: 18 traversal shapes, symlink escapes in both directions, token
+spoofing and lockout, timeouts, output caps, <code>.env</code> handling, cloudflared
+discovery, the doctor report, and one real end-to-end launch that starts a
+server and runs a command through it.</p>
+<p>One test skips when bubblewrap is absent; on Windows a few more skip because
+creating symlinks there needs Developer Mode or admin.</p>
+<blockquote>
+<p>Use <code>python -m pytest</code>, not bare <code>pytest</code> — on Windows the script lands in a
+<code>Scripts</code> folder that is often not on PATH.</p>
+</blockquote>
+<h2>What you hand the AI</h2>
+<pre><code>URL    https://your-tunnel.trycloudflare.com
+TOKEN  your FOLDERHOST_TOKEN
+</code></pre>
+<p>Then either paste <code>ai-tools.json</code> into the model&#39;s <code>tools</code>, or point an MCP
+client at <code>mcp_server.py</code>. Both are shown in
+<a href="ai-client.html">docs/AI-CLIENT.md</a>, including a system prompt that keeps
+the agent inside the folder.</p>
+<h2>API at a glance</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Route</th>
+<th>Does</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>GET</code></td>
+<td><code>/healthz</code></td>
+<td>liveness, no token</td>
+</tr>
+<tr>
+<td><code>GET/POST</code></td>
+<td><code>/info</code></td>
+<td>machine, disk, limits</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/exec</code></td>
+<td>run a shell command and wait for it</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/spawn</code></td>
+<td>start a command that outlives the request</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/processes</code></td>
+<td>list the spawned processes being tracked</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/kill</code></td>
+<td>stop one spawned process</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/logs</code></td>
+<td>read a spawned process&#39;s output</td>
+</tr>
+<tr>
+<td><code>GET</code></td>
+<td><code>/ui</code></td>
+<td>the approval + processes widget (no token; it asks for one)</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/approvals</code></td>
+<td>pending approvals and the active rules</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/decide</code></td>
+<td>allow or deny one approval</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/lock</code></td>
+<td>take a short lease on a path</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/unlock</code></td>
+<td>release one you hold</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/locks</code></td>
+<td>everything currently locked</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/patch</code></td>
+<td>replace exact text in a file, refusing to guess</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/stat</code></td>
+<td>size and version of a path, without its contents</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/trash</code></td>
+<td>what <code>/delete</code> has removed, and how much space it holds</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/restore</code></td>
+<td>put a deleted file or folder back</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/purge</code></td>
+<td>the only route that really destroys</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/history</code></td>
+<td>the versions <code>/write</code> and <code>/patch</code> replaced</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/revert</code></td>
+<td>go back to one of them</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/tokens</code></td>
+<td>who holds a credential, and how long it has left</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/revoke</code></td>
+<td>kill one token now, without a restart</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/running</code></td>
+<td>commands executing right now</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/mcp</code></td>
+<td>the same tools over MCP Streamable HTTP</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/oauth/token</code></td>
+<td>client-credentials token for MCP clients</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/workspaces</code></td>
+<td>what this instance serves, and what was skipped</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/audit</code></td>
+<td>the tail of the audit log (owner only)</td>
+</tr>
+<tr>
+<td><code>GET</code></td>
+<td><code>/studio</code></td>
+<td>the dashboard, as one self-contained page</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/tools</code></td>
+<td>the closed catalogue of git, port, docker and service tools</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/tool</code></td>
+<td>run one</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/jobs</code></td>
+<td>add work to a queue that survives a restart</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/jobs/claim</code></td>
+<td>take one, under a lease</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/jobs/complete</code> · <code>/jobs/fail</code></td>
+<td>finish it</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/orphans</code></td>
+<td>what was running before a crash, and what still is</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/backup</code> · <code>/backups</code></td>
+<td>a tar.gz of the workspace</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/quota</code></td>
+<td>free disk against the floor</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/uploads</code></td>
+<td>start a resumable upload</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/uploads/chunk</code></td>
+<td>send one chunk</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/uploads/finish</code></td>
+<td>verify and place it</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/read</code></td>
+<td>read a file (text or base64)</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/write</code></td>
+<td>create / overwrite / append</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/list</code></td>
+<td>walk a directory</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/mkdir</code></td>
+<td>create a directory</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/move</code></td>
+<td>rename / move</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/delete</code></td>
+<td>delete file or tree</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/search</code></td>
+<td>grep-like content search</td>
+</tr>
+<tr>
+<td><code>GET</code></td>
+<td><code>/selftest</code></td>
+<td>prove whether commands are really confined</td>
+</tr>
+</tbody></table></div>
+<p>Full request/response shapes: <a href="api.html">docs/API.md</a>. Swagger at <code>/docs</code>
+when <code>FOLDERHOST_DOCS=1</code> (off by default: an unauthenticated schema is a free
+map of the API).</p>
+<h2>Long-running processes</h2>
+<p><code>/exec</code> waits for the command and kills its process tree when the request ends,
+so <code>npm run dev</code> cannot survive. <code>POST /spawn</code> starts a command in its own
+process group, drains its stdout and stderr into a size-capped log file, and
+returns at once. <code>POST /processes</code>, <code>POST /kill</code> and <code>POST /logs</code> list, stop and
+read those processes.</p>
+<pre><code class="language-bash">curl -sS $URL/spawn -H &quot;Authorization: Bearer $TOKEN&quot; \
+  -H &quot;Content-Type: application/json&quot; -d &#39;{&quot;cmd&quot;:&quot;npm run dev&quot;,&quot;cwd&quot;:&quot;web&quot;}&#39;
+</code></pre>
+<p>Spawning is off by default (<code>FOLDERHOST_ALLOW_SPAWN=1</code> turns it on), a process
+is reaped after an hour (<code>FOLDERHOST_SPAWN_TTL</code>), and tracked processes are
+killed when the server stops. The registry is in memory, so a restart forgets
+them. A spawned process is not sandboxed - the same
+caveat as <code>/exec</code>. Full reference: <a href="spawn.html">docs/SPAWN.md</a>.</p>
+<h3>Browser automation and screenshots</h3>
+<p>A Chrome-protocol browser is almost always already installed - Chrome, Edge or
+Chromium - so rendering a page needs no download. For a separate Chromium that
+is not your daily browser:</p>
+<pre><code class="language-powershell">winget install --id Chromium.Chromium
+</code></pre>
+<p>On macOS: <code>brew install --cask chromium</code>. On Debian/Ubuntu:
+<code>sudo apt install chromium</code>.</p>
+<p>Then render a page to a PNG:</p>
+<pre><code class="language-json">{&quot;cmd&quot;: &quot;\&quot;C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe\&quot; --headless=new --disable-gpu --hide-scrollbars --window-size=1200,820 --user-data-dir=\&quot;C:\\Users\\me\\box\\.folderhost\\chrome\&quot; --screenshot=\&quot;C:\\Users\\me\\box\\shot.png\&quot; http://127.0.0.1:3000&quot;}
+</code></pre>
+<p>Pull the result back with <code>POST /read {&quot;path&quot;: &quot;shot.png&quot;, &quot;encoding&quot;: &quot;base64&quot;}</code>.</p>
+<p><strong>Use absolute paths for <code>--screenshot</code> and <code>--user-data-dir</code>.</strong> Chrome resolves
+them against its own working directory, not the request&#39;s, and a relative
+<code>--screenshot=shot.png</code> fails with <code>Access is denied. (0x5)</code> - the one detail
+worth getting right the first time.</p>
+<p>Two habits worth keeping:</p>
+<ul>
+<li>Point <code>--user-data-dir</code> at <code>.folderhost/chrome</code>. The profile stays out of the
+folder listing, and the file API already refuses <code>.folderhost</code>, so a stray
+profile cannot be served by accident.</li>
+<li>Pair it with <code>/spawn</code>: start the dev server, screenshot it, and read the build
+output from <code>/logs</code>. That is a real check - the page rendered, the server
+compiled - without a browser window on the host.</li>
+</ul>
+<h2>As a library</h2>
+<p>The Studio&#39;s panels are published as React components:</p>
+<pre><code class="language-bash">npm install @folderhost/react
+</code></pre>
+<pre><code class="language-jsx">&lt;FolderhostProvider url={url} token={token}&gt;&lt;Studio /&gt;&lt;/FolderhostProvider&gt;
+</code></pre>
+<p>Or one script tag from a CDN — no build step, no bundler. Source and the recipe:
+<a href="https://github.com/chaudharyvivek1/folderhost/blob/main/packages/react/README.md">packages/react</a>.</p>
+<h2>On a VPS, in one command</h2>
+<pre><code class="language-bash">curl -fsSL https://raw.githubusercontent.com/chaudharyvivek1/folderhost/main/deploy/vps-setup.sh | sudo bash
+</code></pre>
+<p>Installs the packages, creates an unprivileged <code>fhagent</code> account, clones into
+<code>/opt/folderhost</code>, writes a <code>.env</code> with approvals on and a disk floor, installs
+a hardened systemd unit, starts it, and prints the token once. Safe to run
+twice; <code>--dry-run</code> shows what it would do without touching anything.</p>
+<h2>Running it for real</h2>
+<p>Installers for Linux, macOS and Windows; a Python client with no dependencies;
+plugins that are declarations rather than code; and the one signal that matters
+more than any other — <code>POST /info</code> answers <code>elevated: true</code> when the process can
+change anything on the machine.</p>
+<p>There is <strong>no self-updater</strong>, on purpose: a tool that holds a shell and can
+fetch and execute its own updates is a supply-chain risk larger than the
+convenience. <code>git pull</code>, read the changelog, restart.</p>
+<p><a href="production.html">docs/PRODUCTION.md</a> has the dedicated-account recipe, the
+teams model (a person is a named token with a role), and the pre-production
+checklist.</p>
+<h2>Reliability</h2>
+<p>Spawns are journalled, so a crash leaves a trail instead of a mystery — <code>/orphans</code>
+says what was running and whether the pid is still alive, and kills nothing,
+because a reused pid is not an identity.</p>
+<p><code>FOLDERHOST_MIN_FREE_MB=500</code> refuses writes and spawns with <code>507</code> before the disk
+fills. <code>scripts/loadtest.py</code> measures it: <a href="load-test.html">docs/LOAD-TEST.md</a>. <code>POST /backup</code> takes a tar.gz of the workspace, skipping <code>.git</code>,
+<code>node_modules</code> and <code>.folderhost</code>. Resumable uploads are <code>/write</code> with <code>append</code>
+plus <code>/stat</code> to see how far you got. <a href="reliability.html">docs/RELIABILITY.md</a>.</p>
+<h2>Several agents at once</h2>
+<p>A queue that survives a restart, locks that do too, and conflicts detected by
+content rather than by clock:</p>
+<pre><code class="language-bash">curl -sS $URL/jobs -H &quot;Authorization: Bearer $TOK&quot; -d &#39;{&quot;title&quot;:&quot;build web&quot;}&#39;
+curl -sS $URL/jobs/claim -H &quot;Authorization: Bearer $TOK&quot; -d &#39;{&quot;lease_s&quot;:600}&#39;
+</code></pre>
+<p><code>POST /read</code> returns the file&#39;s <code>sha256</code>; send it back as <code>if_sha256</code> on a write
+and a mismatch is a <code>409</code> naming both hashes — the check that survives a copy, a
+checkout or a clock that disagrees. <code>FOLDERHOST_MAX_PER_AGENT=1</code> stops one agent
+taking every execution slot. <a href="multi-agent.html">docs/MULTI-AGENT.md</a>.</p>
+<h2>Developer tools</h2>
+<p>Ten commands with a fixed argv each — git status, diff, log, branches, show and
+pull; listening ports; <code>docker ps</code>; <code>pm2 jlist</code>; <code>systemctl list-units</code>. No
+shell, so a path called <code>a;b.txt</code> is a path; refs are checked before git sees
+them; every tool has a timeout and reports the argv that ran.</p>
+<p><code>git.pull</code> is the only one that mutates, and it needs <code>exec</code> <strong>and</strong> an approval
+click. Restarting containers or services is deliberately absent — that belongs
+behind an unprivileged account with <code>sudo</code> rules, not behind a route.
+<a href="tools.html">docs/TOOLS.md</a> explains the line.</p>
+<h2>Several computers</h2>
+<p>A hub makes several machines one address. Each computer runs its own folderhost
+behind its own tunnel; the hub holds the list and forwards by name.</p>
+<pre><code class="language-bash">FOLDERHOST_HUB_TOKEN=&lt;a long random string&gt;
+python -m folderhost.hub
+</code></pre>
+<pre><code class="language-bash">curl -sS $HUB/route -H &quot;Authorization: Bearer $HUB_TOKEN&quot; \
+  -H &quot;Content-Type: application/json&quot; \
+  -d &#39;{&quot;device&quot;:&quot;vivek-pc&quot;,&quot;route&quot;:&quot;/read&quot;,&quot;body&quot;:{&quot;path&quot;:&quot;README.md&quot;}}&#39;
+</code></pre>
+<p>The device&#39;s own answer comes back unchanged — its roles, approvals and audit
+log still apply, because the hub holds a token, not a privilege. The registry is
+a JSON file written <code>0600</code>; a device token never appears in a response.
+Full detail: <a href="hub.html">docs/HUB.md</a>.</p>
+<h2>The dashboard</h2>
+<p><code>GET /studio</code> is the manual half of folderhost — the part you use without an AI.</p>
+<p>Open <code>https://your-tunnel.trycloudflare.com/studio</code> in a browser, paste the
+token once, and you get:</p>
+<ul>
+<li><strong>Files</strong> — a tree you can expand, with sizes, and an editor beside it. Save
+sends the version you opened, so a file changed underneath you produces a
+<code>409</code> and a choice: reload it, or overwrite anyway.</li>
+<li><strong>Commands</strong> — a runner with a working directory, a timeout, stdout and stderr
+told apart by colour, the exit code and how long it took. It is not an
+interactive shell; there is no PTY, and the placeholder says so.</li>
+<li><strong>Processes</strong> — what is spawned, what is executing right now, and a Stop
+button. Click a row for its log.</li>
+<li><strong>Approvals</strong> — the same gate the widget shows, with a countdown and a click.</li>
+<li><strong>Trash</strong> — what <code>/delete</code> removed, with Restore.</li>
+<li><strong>Audit</strong> — the tail of the log, filterable, owner-only.</li>
+</ul>
+<p>The page holds the token in <code>localStorage</code> and sends it as a bearer header; it
+never appears in a URL. It is one file with no CDN and no build step, so it
+works on a machine with no internet beyond the tunnel. Full detail, including
+what it deliberately does not do: <a href="studio.html">docs/STUDIO.md</a>.</p>
+<p>The build plan and its phase briefs live in <a href="roadmap.html">docs/roadmap/README.md</a>.</p>
+<h2>Several folders</h2>
+<p>One instance can host several roots. Each is a workspace with its own ceiling:</p>
+<pre><code class="language-json">{&quot;default&quot;: &quot;app&quot;,
+ &quot;workspaces&quot;: [
+   {&quot;id&quot;: &quot;app&quot;, &quot;root&quot;: &quot;D:/vrushatech&quot;, &quot;role&quot;: &quot;developer&quot;},
+   {&quot;id&quot;: &quot;nginx&quot;, &quot;root&quot;: &quot;C:/nginx/conf&quot;, &quot;role&quot;: &quot;viewer&quot;}
+ ]}
+</code></pre>
+<pre><code class="language-bash">FOLDERHOST_WORKSPACES=workspaces.json
+</code></pre>
+<p>Every request picks one with a header, and no header means the default — so
+nothing that worked before needs changing:</p>
+<pre><code>X-Folderhost-Workspace: nginx
+</code></pre>
+<p>A workspace&#39;s role is a <strong>maximum, never a grant</strong>: an <code>owner</code> token pointed at
+a <code>viewer</code> workspace can read and nothing else. That is the point — the nginx
+config is read-only for everyone, whatever token arrives.</p>
+<p>Each root is its own jail, so <code>..</code> cannot climb from one into another. Trash,
+history and locks are per workspace; spawned processes are not yet.
+Full detail: <a href="workspaces.html">docs/WORKSPACES.md</a>.</p>
+<p>Every route is also served under <code>/api/v2</code>, same handlers and same checks, so a
+future breaking change has somewhere to live without moving today&#39;s paths.</p>
+<h2>MCP over HTTP</h2>
+<p>The stdio bridge is for an agent on the same machine. A remote one points at
+the tunnel URL instead:</p>
+<pre><code>URL   https://your-tunnel.trycloudflare.com/mcp
+Auth  Authorization: Bearer &lt;token&gt;
+</code></pre>
+<p>Same nineteen tools, same roles, same audit log — a tool call is proxied to the
+route it names, so there is one implementation and one capability check.</p>
+<pre><code class="language-bash"># clients that fetch their own token
+FOLDERHOST_OAUTH_CLIENTS=cursor-agent:s3cret-value:developer
+FOLDERHOST_OAUTH_TTL=3600
+</code></pre>
+<pre><code class="language-bash">curl -sS $URL/oauth/token -d grant_type=client_credentials \
+  -d client_id=cursor-agent -d client_secret=s3cret-value
+</code></pre>
+<p>No event stream, no sessions, no dynamic client registration — the honest list
+is in <a href="mcp.html">docs/MCP.md</a>, along with what each omission costs.</p>
+<h2>Permissions and the widget</h2>
+<p><code>/exec</code> and the read routes run on the token alone. The routes that destroy
+something or start something that outlives the request - <code>spawn</code> and <code>delete</code> by
+default - can be made to wait for a click first.</p>
+<pre><code class="language-bash"># in .env
+FOLDERHOST_APPROVALS=1
+FOLDERHOST_APPROVE_ROUTES=spawn,delete
+FOLDERHOST_APPROVAL_TIMEOUT=120
+FOLDERHOST_APPROVAL_DEFAULT=deny
+</code></pre>
+<p>Then open <code>http://127.0.0.1:8787/ui</code> (or your tunnel URL plus <code>/ui</code>) in a
+browser, paste the token once, and a small draggable circle appears on the right
+edge. It carries a count of pending requests. Click it for three tabs:</p>
+<ul>
+<li><strong>Approvals</strong> - what is waiting, with Allow and Deny, and a countdown.</li>
+<li><strong>Processes</strong> - everything <code>/spawn</code> started, with Stop buttons.</li>
+<li><strong>Rules</strong> - the policy in force, read-only.</li>
+</ul>
+<p>A guarded request blocks until you answer or the timeout runs out. What happens
+then is <code>FOLDERHOST_APPROVAL_DEFAULT</code>: <code>deny</code> (the default) or <code>allow</code>.</p>
+<p>Two shortcuts save you clicking the same thing twice:</p>
+<pre><code class="language-bash"># runs without asking
+FOLDERHOST_APPROVE_CMDS=^npm run dev,^pytest
+# refused outright, never even offered
+FOLDERHOST_DENY_CMDS=rm -rf,curl
+</code></pre>
+<p>Both are regular expressions matched against the command line. And if you want
+only one machine to be able to approve, name it:</p>
+<pre><code class="language-bash">FOLDERHOST_APPROVAL_IPS=203.0.113.7
+</code></pre>
+<p>Approvals are <strong>off by default</strong>, so an upgrade never starts blocking scripts
+you already have. <code>FOLDERHOST_UI=0</code> stops <code>/ui</code> being served at all.</p>
+<p>Full rules and examples: <a href="permissions.html">docs/PERMISSIONS.md</a>.</p>
+<h2>Undo</h2>
+<p>The two things an agent gets wrong permanently are deleting and overwriting.
+Both now keep a copy, in <code>.folderhost</code> where the file API cannot reach it.</p>
+<p><strong><code>/delete</code> moves, it does not unlink.</strong> The file or folder lands in
+<code>.folderhost/trash/&lt;id&gt;/</code> with a manifest, and the response tells you the id:</p>
+<pre><code class="language-json">{&quot;path&quot;:&quot;src&quot;,&quot;deleted&quot;:true,&quot;trashed&quot;:true,&quot;trash_id&quot;:&quot;20261213-184233-a1b2c3&quot;,
+ &quot;bytes&quot;:18432,&quot;restore&quot;:&quot;POST /restore {\&quot;id\&quot;: \&quot;20261213-184233-a1b2c3\&quot;}&quot;}
+</code></pre>
+<p><code>POST /trash</code> lists what is there, <code>POST /restore {&quot;id&quot;: ...}</code> puts it back
+(refusing with <code>409</code> if something else now lives at that path), and
+<code>POST /purge</code> is the only route that really destroys. A move is a rename on the
+same volume, so a 5 GB folder costs nothing to undo.</p>
+<p><strong><code>/write</code> and <code>/patch</code> keep the previous version.</strong> <code>POST /history {&quot;path&quot;: &quot;src/app.py&quot;}</code> lists them, <code>POST /revert {&quot;path&quot;: ..., &quot;id&quot;: ...}</code> goes back -
+and the revert snapshots what it replaced, so it is undoable too.</p>
+<pre><code class="language-bash">FOLDERHOST_TRASH=1          # 0 = deletes are permanent again
+FOLDERHOST_HISTORY=1        # 0 = no previous versions kept
+FOLDERHOST_HISTORY_KEEP=10  # versions per path
+</code></pre>
+<p>Neither is a backup: same disk, same user, and <code>/purge</code> removes them. They make
+a mistake survivable, not a disk failure.</p>
+<h2>Several agents, one folder</h2>
+<p>One token means every agent looks the same in the audit log, and <code>/write</code>
+overwrites whatever the other one just wrote. Two additions fix that.</p>
+<p><strong>Named tokens, with a role.</strong> Each agent gets its own credential <em>and</em> its own
+ceiling:</p>
+<pre><code class="language-bash">FOLDERHOST_TOKENS=alice:tok-alice-xxxxxxxx:developer,bob:tok-bob-xxxxxxxx:operator
+</code></pre>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Role</th>
+<th>May</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>viewer</code></td>
+<td>read, list, search, stat, history, trash</td>
+</tr>
+<tr>
+<td><code>developer</code></td>
+<td>+ write, patch, move, mkdir, exec, spawn, locks</td>
+</tr>
+<tr>
+<td><code>operator</code></td>
+<td>+ delete, restore, purge</td>
+</tr>
+<tr>
+<td><code>owner</code></td>
+<td>+ approve requests, everything</td>
+</tr>
+</tbody></table></div>
+<p>A two-part entry (<code>name:token</code>) is a <strong>developer</strong> — it can build and run, but
+not delete. The main <code>FOLDERHOST_TOKEN</code> is the <code>owner</code>. A route the role cannot
+reach answers <code>403</code> with <code>&quot;alice (viewer) cannot write&quot;</code>, and the refusal is
+logged as <code>scope_denied</code>.</p>
+<p>The audit log carries both <code>agent</code> and <code>role</code>; the approvals list and
+<code>/processes</code> show the agent.</p>
+<p><strong>Tokens expire, and can be killed.</strong> <code>FOLDERHOST_TOKEN_TTL=3600</code> gives every
+token an hour; after that it is refused until the server restarts with a fresh
+one. For a single agent you want gone <em>now</em>, <code>POST /revoke {&quot;name&quot;: &quot;alice&quot;}</code>
+kills that token and leaves every other one working - no restart, no new URL,
+no interrupted build. <code>POST /tokens</code> lists what exists, its role and how long
+it has left; it never returns a token.</p>
+<p><strong>Advisory locks.</strong> A short lease on a path, so two agents do not build the same
+tree at once:</p>
+<pre><code class="language-bash">curl -sS $URL/lock -H &quot;Authorization: Bearer $TOK&quot; \
+  -H &quot;Content-Type: application/json&quot; -d &#39;{&quot;path&quot;:&quot;src&quot;,&quot;ttl_s&quot;:300,&quot;note&quot;:&quot;running tests&quot;}&#39;
+</code></pre>
+<p>A lock on a folder covers everything under it, expires on its own
+(<code>FOLDERHOST_LOCK_TTL</code>, five minutes by default), and makes <code>/write</code>, <code>/delete</code>
+and <code>/move</code> answer <code>423 Locked</code> for anyone else. The holder is never blocked.
+<code>POST /locks</code> lists them; the widget has a <strong>Locks</strong> tab that does the same.</p>
+<p><strong>Patch, do not rewrite.</strong> Changing one line should not mean shipping the whole
+file back:</p>
+<pre><code class="language-bash">curl -sS $URL/patch -H &quot;Authorization: Bearer $TOK&quot; \
+  -H &quot;Content-Type: application/json&quot; \
+  -d &#39;{&quot;path&quot;:&quot;src/app.py&quot;,&quot;old&quot;:&quot;return a - b&quot;,&quot;new&quot;:&quot;return a + b&quot;}&#39;
+</code></pre>
+<p>Text that is not there is a <code>409</code>; text that appears twice is a <code>409</code> until you
+pass <code>&quot;count&quot;: 0</code> to replace all of them or more context to make it unique. A
+patch that matches nothing changes nothing.</p>
+<p><strong>Optimistic writes.</strong> Pass the mtime you last saw and a stale write becomes an
+error instead of a silent overwrite:</p>
+<pre><code class="language-json">{&quot;path&quot;: &quot;src/app.py&quot;, &quot;content&quot;: &quot;...&quot;, &quot;if_mtime&quot;: 1765000000}
+</code></pre>
+<p>If the file changed in between, you get <code>409</code> with the current mtime and nothing
+is written. <code>if_mtime: 0</code> means &quot;this file must not exist yet&quot;. Two writes inside
+one second are invisible to <code>if_mtime</code>, so there is <code>if_mtime_ns</code> at nanosecond
+precision - <code>POST /read</code> and <code>POST /stat</code> both return <code>mtime</code> and <code>mtime_ns</code>.</p>
+<h2>Safety notes</h2>
+<p>Read these before you leave an agent running unattended.</p>
+<ul>
+<li><strong>The token is the whole lock.</strong> Whoever holds the URL and the token has a
+shell on this computer. Keep the pair out of chats, screenshots and issue
+reports; if it has been seen, rotate it: <code>python -m folderhost token</code>.</li>
+<li><strong>The folder is a jail for the API, not for processes.</strong> With
+<code>FOLDERHOST_SANDBOX=none</code> - the default on Windows and macOS - a command can
+read your whole profile. Use the Docker image or bubblewrap for anything you
+would not hand a shell to.</li>
+<li><strong>Nothing secret belongs inside the folder.</strong> <code>.env</code> files, SSH keys, cloud
+credentials and browser profiles are all one <code>POST /read</code> away from an agent.</li>
+<li><strong>A quick tunnel URL is public and changes on every restart.</strong> Anyone who
+finds it still needs the token, but prefer a named tunnel with Cloudflare
+Access in front for a second lock.</li>
+<li><strong>Approvals are off by default.</strong> Turn on <code>FOLDERHOST_APPROVALS=1</code> so
+<code>/spawn</code> and <code>/delete</code> wait for a click; a default-on gate would have blocked
+scripts that already worked.</li>
+<li><strong>A spawned process is never sandboxed</strong> - not even with bubblewrap - and it
+outlives the request that started it. It shares the server&#39;s console, so
+closing that terminal can take it down, and <code>FOLDERHOST_SPAWN_TTL</code> is the only
+thing that stops it running for ever.</li>
+<li><strong>Locks are advisory.</strong> They stop an agent that asks; they do not stop one
+that does not.</li>
+<li><strong>The spawn log is agent-writable.</strong> It lives inside the folder, so an agent
+can truncate it. <code>FOLDERHOST_AUDIT_LOG</code> is the record that is not.</li>
+<li><strong>Bind to <code>127.0.0.1</code></strong> unless you have TLS and a reason. <code>FOLDERHOST_HOST</code>
+set to <code>0.0.0.0</code> puts a plaintext shell on your network.</li>
+<li><strong>Turn it off when you are done.</strong> <code>Ctrl+C</code> stops the server, the tunnel and
+every process it spawned. An unattended server with a live token is a
+standing invitation.</li>
+</ul>
+<h2>Security model</h2>
+<p>There are two separate promises here, and only one of them is free.</p>
+<p><strong>Promise A — the API cannot name a path outside the folder.</strong> Always on.
+Every path from every route is resolved (symlinks followed) and compared with
+the root; violations get <code>403</code>. 18 traversal shapes and both symlink directions
+are covered by tests.</p>
+<p><strong>Promise B — a shell command cannot touch anything outside the folder.</strong> Needs
+a sandbox:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Mode</th>
+<th>A</th>
+<th>B</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>FOLDERHOST_SANDBOX=none</code></td>
+<td>yes</td>
+<td><strong>no</strong></td>
+<td>commands run as you, anywhere</td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_SANDBOX=bwrap</code></td>
+<td>yes</td>
+<td>yes</td>
+<td>Linux + <code>apt install bubblewrap</code>; default when available</td>
+</tr>
+<tr>
+<td>Docker image</td>
+<td>yes</td>
+<td>yes</td>
+<td>the container is the jail</td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_REQUIRE_SANDBOX=1</code></td>
+<td>yes</td>
+<td>yes, or it refuses to start</td>
+<td></td>
+</tr>
+</tbody></table></div>
+<p><code>auto</code> (the default) uses bubblewrap when present and prints a loud warning
+when it is not. Ask the server which state you are in:</p>
+<pre><code class="language-bash">curl -s $URL/selftest -H &quot;Authorization: Bearer $TOKEN&quot;
+# {&quot;sandbox&quot;:&quot;bwrap&quot;,&quot;confined&quot;:true,...}
+# {&quot;sandbox&quot;:&quot;none&quot;,&quot;confined&quot;:false,&quot;note&quot;:&quot;Commands can reach files outside the folder...&quot;}
+</code></pre>
+<p><code>/selftest</code> drops a canary file in the host temp directory, tries to read and
+write it from inside a command, and lets the host decide the verdict — never the
+command&#39;s exit code. It tells the truth even when the truth is &quot;not confined&quot;.</p>
+<p><code>FOLDERHOST_SANDBOX_NET=0</code> also cuts network egress from sandboxed commands
+(then <code>pip install</code> and <code>git fetch</code> stop working).</p>
+<p>The full threat model, the eight defects the audit found and their fixes, and
+the residual risks are in <strong><a href="https://github.com/chaudharyvivek1/folderhost/blob/main/SECURITY.md">SECURITY.md</a></strong>. The short version:</p>
+<ul>
+<li><strong>Fixed and tested:</strong> a <code>/search</code> symlink escape that read files outside the
+jail, <code>CF-Connecting-IP</code> spoofing that defeated the lockout, a hung request
+after a timeout, unbounded request bodies, public <code>/docs</code>, and a symlink-swap
+race on file opens.</li>
+<li><strong>Still true:</strong> with <code>sandbox=none</code> a command can <code>cat ~/.ssh/id_rsa</code>. The
+jail bounds the API, not the shell. Install bubblewrap or use Docker.</li>
+<li><strong>Not hermetic even with bwrap:</strong> <code>/etc</code> is read-only visible and the network
+is shared by default.</li>
+</ul>
+<p><code>folderhost</code> is a personal tool, not a multi-tenant service. One user, one
+folder, one token.</p>
+<h2>Configuration</h2>
+<p>Everything is an environment variable (or a CLI flag for <code>--root</code>, <code>--token</code>,
+<code>--host</code>, <code>--port</code>).</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Variable</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>FOLDERHOST_ROOT</code></td>
+<td><em>required</em></td>
+<td>the only folder the API may touch</td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_TOKEN</code></td>
+<td><em>required</em></td>
+<td>shared secret, min 12 chars, use 32+</td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_HOST</code></td>
+<td><code>127.0.0.1</code></td>
+<td>bind address</td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_PORT</code></td>
+<td><code>8787</code></td>
+<td>bind port</td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_SANDBOX</code></td>
+<td><code>auto</code></td>
+<td><code>auto</code>, <code>none</code> or <code>bwrap</code></td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_SANDBOX_NET</code></td>
+<td><code>1</code></td>
+<td>give sandboxed commands network access</td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_REQUIRE_SANDBOX</code></td>
+<td><code>0</code></td>
+<td>refuse to start when no sandbox is available</td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_TRUST_PROXY</code></td>
+<td><code>0</code></td>
+<td>trust <code>CF-Connecting-IP</code> from any peer (loopback always trusted)</td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_DOCS</code></td>
+<td><code>0</code></td>
+<td>serve <code>/docs</code> and <code>/openapi.json</code></td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_DEFAULT_TIMEOUT</code></td>
+<td><code>60</code></td>
+<td>seconds per command when the caller omits it</td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_MAX_TIMEOUT</code></td>
+<td><code>300</code></td>
+<td>hard ceiling per command</td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_MAX_OUTPUT</code></td>
+<td><code>262144</code></td>
+<td>bytes kept per stream</td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_MAX_READ</code></td>
+<td><code>2097152</code></td>
+<td>bytes per <code>/read</code></td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_MAX_FILE_WRITE</code></td>
+<td><code>8388608</code></td>
+<td>bytes per <code>/write</code></td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_MAX_CONCURRENCY</code></td>
+<td><code>2</code></td>
+<td>parallel commands</td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_MAX_LIST_FILES</code></td>
+<td><code>20000</code></td>
+<td>entries a <code>/list</code> walk may collect</td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_MAX_SEARCH_FILES</code></td>
+<td><code>5000</code></td>
+<td>files a <code>/search</code> may open</td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_SEARCH_BUDGET_S</code></td>
+<td><code>15</code></td>
+<td>wall-clock budget for <code>/search</code></td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_ALLOW_DELETE</code></td>
+<td><code>1</code></td>
+<td>set <code>0</code> to disable <code>/delete</code></td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_SECURITY_HEADERS</code></td>
+<td><code>1</code></td>
+<td>send HSTS / nosniff / frame-deny / CSP</td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_ALLOW_IPS</code></td>
+<td>unset</td>
+<td>IP or CIDR allowlist; empty means anyone with the token</td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_ALLOW_SPAWN</code></td>
+<td><code>0</code></td>
+<td>set <code>1</code> to allow <code>/spawn</code></td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_MAX_PROCESSES</code></td>
+<td><code>5</code></td>
+<td>spawns that may run at once</td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_SPAWN_TTL</code></td>
+<td><code>3600</code></td>
+<td>seconds before a spawn is reaped; <code>0</code> disables</td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_SPAWN_LOG_BYTES</code></td>
+<td><code>1048576</code></td>
+<td>cap on one spawn log, and on one <code>/logs</code> read</td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_APPROVALS</code></td>
+<td><code>0</code></td>
+<td>set <code>1</code> to gate the risky routes behind a click</td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_APPROVE_ROUTES</code></td>
+<td><code>spawn,delete</code></td>
+<td>which routes wait for approval</td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_APPROVAL_TIMEOUT</code></td>
+<td><code>120</code></td>
+<td>seconds a request waits for a click</td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_APPROVAL_DEFAULT</code></td>
+<td><code>deny</code></td>
+<td>what happens when nobody clicks</td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_APPROVE_CMDS</code></td>
+<td>unset</td>
+<td>regexes that skip the wait</td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_DENY_CMDS</code></td>
+<td>unset</td>
+<td>regexes refused outright</td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_APPROVAL_IPS</code></td>
+<td>unset</td>
+<td>who may click; empty means any token holder</td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_UI</code></td>
+<td><code>1</code></td>
+<td>serve the widget at <code>/ui</code></td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_TOKENS</code></td>
+<td>unset</td>
+<td><code>name:token</code> pairs, one per agent</td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_TOKEN_TTL</code></td>
+<td><code>0</code></td>
+<td>seconds a token lives; <code>0</code> means until restart</td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_JOBS</code></td>
+<td><code>1</code></td>
+<td>the job queue at <code>/jobs</code></td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_JOB_LEASE</code></td>
+<td><code>300</code></td>
+<td>default lease on a claimed job</td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_MAX_PER_AGENT</code></td>
+<td><code>0</code></td>
+<td>concurrent <code>/exec</code> per agent; <code>0</code> means no limit</td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_MIN_FREE_MB</code></td>
+<td><code>0</code></td>
+<td>refuse writes and spawns below this much free disk</td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_PROFILE</code></td>
+<td><code>personal</code></td>
+<td><code>personal</code>, <code>shared</code> or <code>hardened</code> — see docs/PRODUCTION.md</td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_ALLOW_ELEVATED</code></td>
+<td><code>0</code></td>
+<td>personal profile: allow running as root/Administrator</td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_UPLOADS</code></td>
+<td><code>1</code></td>
+<td>resumable uploads at <code>/uploads</code></td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_UPLOAD_TTL</code></td>
+<td><code>86400</code></td>
+<td>seconds an abandoned upload survives</td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_BROWSER</code></td>
+<td>detected</td>
+<td>path to Edge/Chrome for screenshots; reported in <code>/info</code></td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_OAUTH_REDIRECT_URIS</code></td>
+<td>unset</td>
+<td>PKCE clients; enables <code>/oauth/authorize</code></td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_OAUTH_CODE_TTL</code></td>
+<td><code>60</code></td>
+<td>seconds an authorisation code lives</td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_MCP_CALL_TIMEOUT</code></td>
+<td><code>120</code></td>
+<td>seconds an MCP tool call may take</td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_MCP_CANCEL_TTL</code></td>
+<td><code>300</code></td>
+<td>how long a cancelled request id is remembered</td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_BACKUP_KEEP</code></td>
+<td><code>5</code></td>
+<td>backups kept per workspace</td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_PLUGINS</code></td>
+<td>unset</td>
+<td>JSON file declaring extra tools</td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_PUBLIC_URL</code></td>
+<td>unset</td>
+<td>the issuer advertised in the OAuth metadata</td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_LOCKS</code></td>
+<td><code>1</code></td>
+<td>enable <code>/lock</code>, <code>/unlock</code>, <code>/locks</code></td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_WORKSPACES</code></td>
+<td>unset</td>
+<td>path to a <code>workspaces.json</code>; unset means the single root</td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_MCP</code></td>
+<td><code>1</code></td>
+<td>serve MCP over HTTP at <code>POST /mcp</code></td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_OAUTH_CLIENTS</code></td>
+<td>unset</td>
+<td><code>id:secret[:role]</code> for <code>/oauth/token</code></td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_OAUTH_TTL</code></td>
+<td><code>3600</code></td>
+<td>seconds an issued OAuth token lives</td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_LOCK_TTL</code></td>
+<td><code>300</code></td>
+<td>default lease length in seconds</td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_TRASH</code></td>
+<td><code>1</code></td>
+<td><code>/delete</code> moves to <code>.folderhost/trash</code> instead of unlinking</td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_HISTORY</code></td>
+<td><code>1</code></td>
+<td>keep the previous contents of an overwritten file</td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_HISTORY_KEEP</code></td>
+<td><code>10</code></td>
+<td>versions kept per path</td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_AUDIT_LOG</code></td>
+<td>unset</td>
+<td>JSONL file, one line per action</td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_AUDIT_MAX_BYTES</code></td>
+<td><code>10485760</code></td>
+<td>rotate the audit log past this size</td>
+</tr>
+<tr>
+<td><code>FOLDERHOST_SHELL</code></td>
+<td><code>bash</code></td>
+<td>shell used for <code>cmd</code></td>
+</tr>
+</tbody></table></div>
+<p>CLI:</p>
+<pre><code class="language-bash">python -m folderhost token     # generate a token
+python -m folderhost check     # validate config and print it
+python -m folderhost serve     # run the API
+</code></pre>
+<h2>Layout</h2>
+<pre><code>folderhost/
+├── folderhost/
+│   ├── api.py          routes, auth dependency, audit, throttle
+│   ├── security.py     path jail + constant-time token check
+│   ├── executor.py     process runner: timeout, output cap, bwrap
+│   ├── config.py       env/flag configuration
+│   ├── launcher.py     `up`: .env + server + tunnel + handover + live test
+│   ├── doctor.py       `doctor`: redacted health report, safe to paste
+│   ├── envfile.py      tiny .env reader/writer
+│   └── __main__.py     CLI
+├── start.cmd            double-click launcher (Windows)
+├── start.sh, start.ps1  the same for Linux/macOS and PowerShell
+├── mcp_server.py       MCP (stdio) bridge for Claude Desktop / Cursor
+├── ai-tools.json       OpenAI function-calling schema
+├── examples/client.py  tiny Python client
+├── deploy/             systemd unit, cloudflared config, setup scripts
+├── tests/
+│   ├── test_api.py       the happy paths, 20 tests
+│   ├── test_security.py  attack vectors, 100 tests
+│   └── test_launcher.py  .env, tunnel scrape, handover, doctor, cloudflared discovery, rotate, tunnel filter, share, live check, page writer, demo, token handling, 58 tests
+├── SECURITY.md         threat model + audit report
+├── Dockerfile, docker-compose.yml
+└── docs/               API.md, AI-CLIENT.md
+</code></pre>
+<h2>Design notes</h2>
+<ul>
+<li><strong>Why a plain shell instead of a typed tool set?</strong> Because &quot;run my tests&quot; and
+&quot;install this package&quot; and &quot;check the GPU&quot; are all one thing: a command. The
+typed file routes exist so the agent does not have to <code>cat</code> and <code>sed</code> its way
+through edits.</li>
+<li><strong>Why <code>127.0.0.1</code> by default?</strong> A tunnel is an outbound connection; you never
+need to open a port on your router. Binding publicly is the mistake that
+turns this into an open shell.</li>
+<li><strong>Why cap output?</strong> A model cannot read 400 MB of build log, and neither can
+the tunnel. Truncation is explicit in the response.</li>
+<li><strong>Why kill the process group?</strong> <code>bash -lc &quot;npm test&quot;</code> spawns children; killing
+only the shell leaves them running.</li>
+</ul>
+<h2>License</h2>
+<p>MIT — see <a href="https://github.com/chaudharyvivek1/folderhost/blob/main/LICENSE">LICENSE</a>.</p>
+</article>
+    <footer class="foot">
+      <a href="https://github.com/chaudharyvivek1/folderhost/blob/main/README.md">Edit README.md on GitHub</a>
+      <span>·</span>
+      <a href="https://github.com/chaudharyvivek1/folderhost/tree/main/docs">All docs in the repository</a>
+    </footer>
+  </main>
+</div>
+<script src="site/site.js" defer></script>
+</body>
+</html>

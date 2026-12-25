@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Developer tools · folderhost</title>
+<meta name="description" content="folderhost hosts a folder, not a PC: a small self-hosted HTTP API that exposes exactly one directory — run commands with it as the working directory, read and write files, with a password in front." />
+<link rel="stylesheet" href="site/site.css" />
+<script>try{var t=localStorage.getItem('docs-theme');document.documentElement.dataset.theme=(t==='light'||(!t&&matchMedia('(prefers-color-scheme: light)').matches))?'light':'dark';}catch(e){}</script>
+</head>
+<body data-page="tools">
+<header class="top">
+  <a class="brand" href="index.html"><span class="dot"></span>folderhost</a>
+  <span class="tagline">Give a remote AI an API to exactly one folder on your machine — behind one password.</span>
+  <input id="q" type="search" placeholder="Filter pages…" aria-label="Filter pages" />
+  <a class="gh" href="https://github.com/chaudharyvivek1/folderhost" target="_blank" rel="noreferrer">GitHub ↗</a>
+  <button id="theme" type="button" aria-label="Toggle light and dark theme">◐</button>
+</header>
+<div class="layout">
+  <nav class="side" id="side"><div class="group" data-group="Home">
+  <p class="group-title">Home</p>
+  <ul><li><a href="docs-index.html" data-slug="docs-index">All pages</a></li><li><a href="index.html" data-slug="index">folderhost</a></li></ul>
+</div>
+<div class="group" data-group="docs">
+  <p class="group-title">Docs</p>
+  <ul><li><a href="ai-client.html" data-slug="ai-client">Plugging an AI into folderhost</a></li><li><a href="api.html" data-slug="api">API reference</a></li><li><a href="audit-1-17-0.html" data-slug="audit-1-17-0">Audit — 1.17.0</a></li><li><a href="audit-1-8-0.html" data-slug="audit-1-8-0">Phase 0 — baseline audit</a></li><li><a href="hub.html" data-slug="hub">The hub</a></li><li><a href="load-test.html" data-slug="load-test">Load and failure probe</a></li><li><a href="mcp.html" data-slug="mcp">MCP over HTTP</a></li><li><a href="multi-agent.html" data-slug="multi-agent">Several agents, one folder</a></li><li><a href="permissions.html" data-slug="permissions">Permissions</a></li><li><a href="phase-11-report.html" data-slug="phase-11-report">Phase 11 — verification report</a></li><li><a href="production.html" data-slug="production">Running it for real</a></li><li><a href="reliability.html" data-slug="reliability">Reliability</a></li><li><a href="spawn.html" data-slug="spawn">Long-running processes</a></li><li><a href="studio.html" data-slug="studio">FolderHost Studio</a></li><li><a href="tools.html" data-slug="tools">Developer tools</a></li><li><a href="workspaces.html" data-slug="workspaces">Workspaces</a></li></ul>
+</div>
+<div class="group" data-group="roadmap">
+  <p class="group-title">roadmap</p>
+  <ul><li><a href="roadmap-phase-00.html" data-slug="roadmap-phase-00">Phase 0 — Baseline audit</a></li><li><a href="roadmap-phase-01.html" data-slug="roadmap-phase-01">Phase 1 — Security hardening</a></li><li><a href="roadmap-phase-02.html" data-slug="roadmap-phase-02">Phase 2 — Universal AI integration</a></li><li><a href="roadmap-phase-03.html" data-slug="roadmap-phase-03">Phase 3 — Workspace and target management</a></li><li><a href="roadmap-phase-04.html" data-slug="roadmap-phase-04">Phase 4 — FolderHost Studio</a></li><li><a href="roadmap-phase-05.html" data-slug="roadmap-phase-05">Phase 5 — FolderHost Hub</a></li><li><a href="roadmap-phase-06.html" data-slug="roadmap-phase-06">Phase 6 — Developer and VPS tools</a></li><li><a href="roadmap-phase-07.html" data-slug="roadmap-phase-07">Phase 7 — Multi-agent collaboration</a></li><li><a href="roadmap-phase-08.html" data-slug="roadmap-phase-08">Phase 8 — Reliability and performance</a></li><li><a href="roadmap-phase-09.html" data-slug="roadmap-phase-09">Phase 9 — Production platform</a></li><li><a href="roadmap-phase-10.html" data-slug="roadmap-phase-10">Phase 10 — Mandatory independent audit</a></li><li><a href="roadmap-phase-11.html" data-slug="roadmap-phase-11">Phase 11 — Hub hardening</a></li><li><a href="roadmap-phase-12.html" data-slug="roadmap-phase-12">Phase 12 — MCP conformance</a></li><li><a href="roadmap-phase-13.html" data-slug="roadmap-phase-13">Phase 13 — Platform verification and Windows isolation</a></li><li><a href="roadmap-phase-14.html" data-slug="roadmap-phase-14">Phase 14 — Reliability gaps</a></li><li><a href="roadmap-phase-15.html" data-slug="roadmap-phase-15">Phase 15 — Documentation reconciliation and 2.0.0</a></li><li><a href="roadmap.html" data-slug="roadmap">FolderHost implementation pack</a></li><li><a href="roadmap-roadmap.html" data-slug="roadmap-roadmap">FolderHost — Master roadmap</a></li></ul>
+</div></nav>
+  <main class="content">
+    <p class="crumbs"><a href="index.html">folderhost</a> / docs</p>
+<article class="md"><h1>Developer tools</h1>
+<p><code>/exec</code> can already run anything, so this layer is not a shell by another name.
+It is a <strong>closed catalogue</strong> of ten commands, each a fixed argv list built from
+named arguments and run without a shell.</p>
+<pre><code>POST /tools   {}                       the catalogue, with availability
+POST /tool    {&quot;name&quot;: &quot;git.status&quot;}   run one
+</code></pre>
+<h2>The catalogue</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>Kind</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>git.status</code></td>
+<td>read</td>
+<td>branch and working-tree changes</td>
+</tr>
+<tr>
+<td><code>git.diff</code></td>
+<td>read</td>
+<td>uncommitted changes, <code>staged</code> or one <code>path</code></td>
+</tr>
+<tr>
+<td><code>git.log</code></td>
+<td>read</td>
+<td>recent commits, one line each</td>
+</tr>
+<tr>
+<td><code>git.branches</code></td>
+<td>read</td>
+<td>local branches with upstream and last commit</td>
+</tr>
+<tr>
+<td><code>git.show</code></td>
+<td>read</td>
+<td>one revision, with its diffstat</td>
+</tr>
+<tr>
+<td><code>git.pull</code></td>
+<td><strong>mutate</strong></td>
+<td>fast-forward pull</td>
+</tr>
+<tr>
+<td><code>ports</code></td>
+<td>read</td>
+<td>listening TCP sockets</td>
+</tr>
+<tr>
+<td><code>docker.ps</code></td>
+<td>read</td>
+<td>running containers, one JSON object per line</td>
+</tr>
+<tr>
+<td><code>pm2.list</code></td>
+<td>read</td>
+<td>PM2 processes as JSON</td>
+</tr>
+<tr>
+<td><code>systemd.units</code></td>
+<td>read</td>
+<td>loaded systemd services</td>
+</tr>
+</tbody></table></div>
+<p>A tool whose binary is missing is listed as <code>available: false</code> with the reason,
+so a client sees &quot;docker is not installed&quot; rather than an empty list that looks
+like a bug.</p>
+<h2>Why there is no <code>docker.restart</code></h2>
+<p>Because restarting a container, a systemd unit or a PM2 process is an
+administrative action on somebody&#39;s production machine, and folderhost&#39;s answer
+to &quot;who may run that&quot; is still the open question from the Phase 1 audit: the
+shell has the rights of the user account, and the API has no way to give it
+fewer.</p>
+<p>The read tools answer the questions an agent actually asks — <em>what changed, is
+it running, which port is it on, is the service up</em> — without adding a second
+way to break the box. When folderhost runs as an unprivileged account with
+<code>sudo</code> rules for exactly these units, the mutating half can be added safely.
+Until then it stays out, and this paragraph is why.</p>
+<h2>What the safety looks like</h2>
+<ul>
+<li><strong>No shell, ever.</strong> <code>subprocess.run(argv, shell=False)</code>. A path called
+<code>a;b.txt</code> is one argument, not two commands.</li>
+<li><strong>Refs are checked before git sees them.</strong> A revision that starts with <code>-</code>, or
+contains a space or tab, is refused — otherwise <code>--upload-pack=…</code> is an
+argument injection into <code>git show</code>.</li>
+<li><strong>A timeout per tool</strong>, 20 seconds (120 for <code>git.pull</code>), reported as
+<code>timed_out</code> rather than hanging the request.</li>
+<li><strong>The argv that ran is in the response.</strong> A surprising result is explainable
+without guessing.</li>
+</ul>
+<h2>Capabilities and approval</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>Needs</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>POST /tools</code></td>
+<td><code>read</code></td>
+</tr>
+<tr>
+<td>a read tool</td>
+<td><code>read</code></td>
+</tr>
+<tr>
+<td>a mutating tool</td>
+<td><code>exec</code>, <strong>and</strong> the approval gate</td>
+</tr>
+</tbody></table></div>
+<p><code>tool</code> is in the default <code>FOLDERHOST_APPROVE_ROUTES</code>, so <code>git.pull</code> waits for a
+click in the widget unless the operator removes it. A <code>viewer</code> cannot reach it at
+all; a <code>developer</code> can, after the click.</p>
+<h2>Reading the output</h2>
+<p><code>git.*</code> returns text, exactly as git prints it. <code>ports</code> adds a parsed <code>sockets</code>
+list beside the raw output. <code>docker.ps</code> and <code>pm2.list</code> add <code>items</code>, one parsed
+object per line. When parsing fails the raw text is still there — the parsed
+form is a convenience, never the only copy.</p>
+<h2>Screenshots</h2>
+<p><code>POST /info</code> answers with the browser to drive, so an agent does not have to
+guess a path:</p>
+<pre><code class="language-json">{&quot;browser&quot;: {&quot;path&quot;: &quot;C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe&quot;,
+             &quot;source&quot;: &quot;detected&quot;, &quot;usable&quot;: true}}
+</code></pre>
+<p>Set <code>FOLDERHOST_BROWSER</code> to choose a different one. A wrong path stays visible
+as <code>usable: false</code> with a hint, rather than being silently replaced.</p>
+<pre><code class="language-bash">curl -sS $URL/exec -H &quot;Authorization: Bearer $TOK&quot; -d &#39;{
+  &quot;cmd&quot;: &quot;\&quot;C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe\&quot; \
+          --headless=new --disable-gpu --hide-scrollbars --window-size=1440,900 \
+          --virtual-time-budget=4000 --screenshot=D:\\box\\shot.png http://127.0.0.1:3000/&quot;,
+  &quot;timeout&quot;: 60}&#39;
+</code></pre>
+<p>Four things that cost an afternoon if you learn them the hard way:</p>
+<ul>
+<li><strong><code>--headless=new</code></strong>, not <code>--headless</code>. The old mode renders fonts badly and
+some CSS never applies.</li>
+<li><strong>Absolute paths.</strong> Chrome resolves <code>--screenshot</code> and <code>--user-data-dir</code>
+against its <em>own</em> working directory, not the <code>cwd</code> you passed to <code>/exec</code>.</li>
+<li><strong><code>--virtual-time-budget</code></strong> gives the page time to paint without a <code>sleep</code>.</li>
+<li><strong>Write the PNG somewhere the API can read</strong>, then fetch it with
+<code>POST /read</code> and <code>encoding: &quot;base64&quot;</code> — <code>.folderhost-tmp</code> is refused by
+<code>/read</code> on purpose, so a screenshot there cannot be collected.</li>
+</ul>
+</article>
+    <footer class="foot">
+      <a href="https://github.com/chaudharyvivek1/folderhost/blob/main/docs/TOOLS.md">Edit docs/TOOLS.md on GitHub</a>
+      <span>·</span>
+      <a href="https://github.com/chaudharyvivek1/folderhost/tree/main/docs">All docs in the repository</a>
+    </footer>
+  </main>
+</div>
+<script src="site/site.js" defer></script>
+</body>
+</html>
