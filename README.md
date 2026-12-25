@@ -51,6 +51,13 @@ the risk. Read [Security model](#security-model) before you expose it.
 ## Quick start - one command
 
 ```bash
+pip install folderhost          # from PyPI
+python -m folderhost up
+```
+
+Or from source:
+
+```bash
 git clone https://github.com/chaudharyvivek1/folderhost.git
 cd folderhost
 pip install -r requirements.txt
