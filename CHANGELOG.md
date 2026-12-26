@@ -5,6 +5,16 @@ Notable changes to `folderhost`, newest first, in
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Release dates are
 not recorded in this repository, so the headings carry none.
 
+## [1.19.1] - Documentation site
+
+### Added
+- documentation site in `docs/` — every markdown page rendered to HTML and published
+  with GitHub Pages (`node docs/site/build.mjs`)
+
+### Changed
+- the release workflow falls back to a `PYPI_API_TOKEN` secret when PyPI trusted
+  publishing is not configured
+
 ## [1.19.0] - Phases 12 to 15
 
 ### Added
